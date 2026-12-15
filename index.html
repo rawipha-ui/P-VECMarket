@@ -565,7 +565,7 @@ $('cmtForm').onsubmit = async e => {
 };
 
 function share(k) {
-  const u = location.protocol.startsWith('http') ? location.origin + '/p/' + (active?.id || '') : location.href.split('#')[0] + '#p=' + (active?.id || '');
+const u = location.href.split('#')[0] + '#p=' + (active?.id || '');
   if (k === 'copy') return navigator.clipboard?.writeText(u).then(() => toast('คัดลอกลิงก์แล้ว', 'info'));
   const s = { facebook: 'https://www.facebook.com/sharer/sharer.php?u=', line: 'https://social-plugins.line.me/lineit/share?url=' }[k];
   window.open(s + encodeURIComponent(u), '_blank', 'noopener,width=600,height=400');
