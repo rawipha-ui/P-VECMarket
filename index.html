@@ -1,4 +1,7 @@
-<!DOCTYPE html>
+<html>
+        <head><title>Downloaded HTML</title></head>
+        <body>
+            <pre style="white-space: pre-wrap; word-wrap: break-word;"><!DOCTYPE html>
 <html lang="th" class="dark">
 <head>
 <meta charset="UTF-8">
@@ -213,7 +216,7 @@ const firebaseConfig = {
 };
 
 // Firebase จะถูกโหลดทีหลัง เพื่อให้หน้าเว็บทำงานได้แม้โหลด Firebase ไม่สำเร็จ
-let db, col, addDoc, updateDoc, deleteDoc, doc, FB, auth, storage, S, A, picked = [], uid = null;
+let db, col, addDoc, updateDoc, deleteDoc, doc, setDoc, FB, auth, storage, S, A, picked = [], uid = null, banned = false;
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -227,6 +230,17 @@ const baht = n => '฿' + Number(n || 0).toLocaleString();
 const open = id => $(id).classList.add('open');
 const close = id => { $(id).classList.remove('open'); if (id === 'productModal') history.replaceState(null, '', location.pathname + location.search) };
 const ready = () => db ? true : (toast('ยังเชื่อมต่อฐานข้อมูลไม่ได้ ลองรีเฟรชหน้าเว็บ', 'error'), false);
+const blocked = () => banned ? (toast('บัญชีของคุณถูกระงับ ติดต่อแอดมิน', 'error'), true) : false;
+const COOL = { post: 60, cmt: 10 }, lastAt = {};
+async function limited(kind, ref, data) {
+  const left = Math.ceil(COOL[kind] - (Date.now() - (lastAt[kind] || 0)) / 1000);
+  if (left > 0) { toast(`ทำรายการถี่เกินไป รออีก ${left} วินาที`, 'error'); return false; }
+  const b = FB.writeBatch(db);
+  b.set(ref, data);
+  b.set(doc(db, 'rate', uid + '_' + kind), { at: FB.serverTimestamp() });
+  try { await b.commit(); lastAt[kind] = Date.now(); return true; }
+  catch (e) { console.error(e); toast(e.code === 'permission-denied' ? 'ทำรายการถี่เกินไปหรือบัญชีถูกระงับ' : 'ไม่สำเร็จ', 'error'); return false; }
+}
 
 function toast(msg, type = 'success') {
   const c = {success:'emerald', error:'rose', info:'cyan'}[type];
@@ -262,6 +276,7 @@ const ppPay = (id, amt) => {
 };
 
 const ST = { new: 'รอผู้ขายรับ', ack: 'รอชำระเงิน', paid: 'ชำระแล้ว รอส่งมอบ', shipped: 'ส่งมอบแล้ว', done: 'เสร็จสิ้น', cancelled: 'ยกเลิกแล้ว' };
+const PAYST = { new: 'ยังไม่ชำระ (รอผู้ขายรับออเดอร์)', ack: 'ยังไม่ชำระเงิน', paid: 'ชำระแล้ว (แนบสลิป รอผู้ขายตรวจสอบ)', shipped: 'ชำระแล้ว', done: 'ชำระแล้ว' };
 const noteHtml = o =>
   (o.problem ? '<div class="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300"><b>⚠️ ผู้ซื้อแจ้งปัญหา:</b> ' + esc(o.problem) + '</div>' : '')
   + (o.status === 'cancelled' ? '<div class="text-rose-500">ยกเลิกโดย' + (o.cancelBy === 'seller' ? 'ผู้ขาย' : 'ผู้ซื้อ') + (o.cancelWhy ? ': ' + esc(o.cancelWhy) : '') + '</div>' : '');
@@ -306,8 +321,10 @@ async function offer() {
 }
 async function report() {
   if (!uid) return open('loginModal');
+  if (blocked()) return;
+  if (!active.ownerId || active.ownerId === uid) return toast('รายงานสินค้านี้ไม่ได้', 'info');
   const why = await ask('เหตุผลที่รายงานสินค้านี้'); if (!why) return;
-  try { await addDoc(FB.collection(db, 'reports'), { productId: active.id, by: uid, why, at: Date.now() }); toast('ส่งรายงานแล้ว', 'info') } catch { toast('ส่งไม่สำเร็จ', 'error') }
+  try { await setDoc(doc(db, 'reports', active.id + '_' + uid), { productId: active.id, sellerId: active.ownerId, by: uid, why, at: Date.now() }); toast('ส่งรายงานแล้ว', 'info') } catch { toast('ส่งไม่สำเร็จ (อาจเคยรายงานสินค้านี้แล้ว)', 'error') }
 }
 
 // ---------- payment / order status ----------
@@ -321,7 +338,7 @@ function openPay(id) {
 async function sendSlip() {
   const f = $('slipF').files[0]; if (!f || !pay) return toast('เลือกรูปสลิปก่อน', 'error');
   try {
-    await updateDoc(doc(db, 'orders', pay.id), { slip: await shrink(f), status: 'paid' });
+    await updateDoc(doc(db, 'orders', pay.id), { slip: await shrink(f), status: 'paid', paidAt: Date.now() });
     close('payModal'); toast('แนบสลิปแล้ว รอผู้ขายตรวจสอบ');
   } catch { toast('ไม่สำเร็จ', 'error') }
 }
@@ -369,15 +386,29 @@ async function decStock(id) {
 async function openAdmin() {
   open('adminModal');
   try {
-    const s = await FB.getDocs(FB.collection(db, 'reports'));
-    $('admList').innerHTML = s.docs.length ? s.docs.map(d => {
+    const [rs, bs] = await Promise.all([FB.getDocs(FB.collection(db, 'reports')), FB.getDocs(FB.collection(db, 'bans'))]);
+    const bn = new Set(bs.docs.map(d => d.id));
+    const rep = rs.docs.map(d => {
       const r = d.data(), p = byId(r.productId);
-      return '<div class="card p-3 rounded-2xl"><b>' + esc(p?.title || r.productId) + '</b><p>' + esc(r.why) + '</p><button data-adm="del" data-rid="' + d.id + '" data-pid="' + esc(r.productId) + '" class="text-rose-500 mr-3">ลบสินค้า</button><button data-adm="ok" data-rid="' + d.id + '" class="text-slate-400">ปิดรายงาน</button></div>';
-    }).join('') : '<p class="text-slate-400">ไม่มีรายงาน</p>';
+      return '<div class="card p-3 rounded-2xl"><b>' + esc(p?.title || r.productId) + '</b><p>' + esc(r.why) + '</p>'
+        + '<button data-adm="del" data-rid="' + d.id + '" data-pid="' + esc(r.productId) + '" class="text-rose-500 mr-3">ลบสินค้า</button>'
+        + (r.sellerId && !bn.has(r.sellerId) ? '<button data-adm="ban" data-sid="' + esc(r.sellerId) + '" class="text-amber-600 mr-3">แบนผู้ขาย</button>' : '')
+        + '<button data-adm="ok" data-rid="' + d.id + '" class="text-slate-400">ปิดรายงาน</button></div>';
+    }).join('');
+    const ban = bs.docs.map(d => '<div class="card p-3 rounded-2xl flex justify-between"><span>🚫 ' + esc(d.id.slice(0, 8)) + '… <span class="text-slate-400">' + esc(d.data().reason || '') + '</span></span><button data-adm="unban" data-sid="' + esc(d.id) + '" class="text-emerald-500">ปลดแบน</button></div>').join('');
+    $('admList').innerHTML = (ban ? '<h4 class="font-bold">ผู้ใช้ที่ถูกแบน</h4>' + ban : '') + '<h4 class="font-bold">รายงาน</h4>' + (rep || '<p class="text-slate-400">ไม่มีรายงาน</p>');
   } catch { $('admList').textContent = 'อ่านไม่ได้ (ไม่ใช่แอดมิน?)' }
 }
-async function admAct(a, rid, pid) {
-  try { if (a === 'del') await deleteDoc(doc(db, 'products', pid)); await deleteDoc(doc(db, 'reports', rid)); openAdmin() } catch { toast('ไม่สำเร็จ', 'error') }
+async function admAct(a, rid, pid, sid) {
+  try {
+    if (a === 'ban') await setDoc(doc(db, 'bans', sid), { at: Date.now(), auto: false, reason: 'admin' });
+    else if (a === 'unban') {
+      await deleteDoc(doc(db, 'bans', sid));
+      const rs = await FB.getDocs(FB.query(FB.collection(db, 'reports'), FB.where('sellerId', '==', sid)));
+      await Promise.all(rs.docs.map(d => deleteDoc(d.ref)));
+    } else { if (a === 'del') await deleteDoc(doc(db, 'products', pid)); await deleteDoc(doc(db, 'reports', rid)); }
+    openAdmin();
+  } catch { toast('ไม่สำเร็จ', 'error') }
 }
 
 // ---------- list ----------
@@ -450,6 +481,7 @@ function openProduct(id) {
 const togglePick = () => $('pickBox').classList.toggle('hidden', $('fDel').value === 'delivery');
 function openSell(p = null) {
   if (!user || !uid) { toast('กรุณาเข้าสู่ระบบก่อนลงขาย', 'error'); return open('loginModal'); }
+  if (blocked()) return;
   editing = p; newImgs = [];
   $('sellForm').reset(); $('prev').innerHTML = '';
   $('fSeller').value = p?.seller || user.username; $('fContact').value = p?.contact || user.contact;
@@ -485,6 +517,7 @@ $('fFiles').onchange = async e => {
 $('sellForm').onsubmit = async e => {
   e.preventDefault();
   if (!ready()) return;
+  if (blocked()) return;
   const btn = $('sellSubmit'); btn.disabled = true;
   try {
     const data = {
@@ -501,7 +534,7 @@ $('sellForm').onsubmit = async e => {
       await updateDoc(doc(db, 'products', editing.id), data);
       toast('แก้ไขสินค้าสำเร็จ!');
     } else {
-      await addDoc(col, { ...data, ownerId: uid, images: images || [NOIMG], isSold: false, comments: [], createdAt: Date.now() });
+      if (!(await limited('post', FB.doc(col), { ...data, ownerId: uid, images: images || [NOIMG], isSold: false, comments: [], createdAt: Date.now() }))) { btn.disabled = false; return; }
       toast('โพสต์ลงขายสำเร็จ!');
     }
     close('sellModal');
@@ -526,16 +559,16 @@ async function act(a) {
 
 $('cmtForm').onsubmit = async e => {
   e.preventDefault();
-  const t = $('cmtInput').value.trim(); if (!t || !active || !ready()) return;
+  const t = $('cmtInput').value.trim(); if (!t || !active || !ready() || blocked()) return;
   if (!uid) return open('loginModal');
   try {
-    await addDoc(FB.collection(db, 'products', active.id, 'comments'), { user: user?.username || 'ผู้ใช้', by: uid, text: t, at: Date.now() });
+    if (!(await limited('cmt', FB.doc(FB.collection(db, 'products', active.id, 'comments')), { user: user?.username || 'ผู้ใช้', by: uid, text: t, at: Date.now() }))) return;
     $('cmtInput').value = ''; toast('ส่งคอมเมนต์แล้ว');
   } catch (err) { console.error(err); toast('ส่งไม่สำเร็จ', 'error') }
 };
 
 function share(k) {
-  const u = location.href.split('#')[0] + '#p=' + (active?.id || '');
+  const u = location.protocol.startsWith('http') ? location.origin + '/p/' + (active?.id || '') : location.href.split('#')[0] + '#p=' + (active?.id || '');
   if (k === 'copy') return navigator.clipboard?.writeText(u).then(() => toast('คัดลอกลิงก์แล้ว', 'info'));
   const s = { facebook: 'https://www.facebook.com/sharer/sharer.php?u=', line: 'https://social-plugins.line.me/lineit/share?url=' }[k];
   window.open(s + encodeURIComponent(u), '_blank', 'noopener,width=600,height=400');
@@ -561,6 +594,7 @@ async function checkout() {
   const items = cartItems(); if (!items.length) return toast('ตะกร้าว่างเปล่า', 'error');
   if (!user || !uid) { toast('กรุณาเข้าสู่ระบบก่อนสั่งซื้อ เพื่อให้ผู้ขายติดต่อกลับได้', 'error'); return open('loginModal'); }
   if (!ready()) return;
+  if (blocked()) return;
   let addr = 'นัดรับ';
   if (items.some(p => p.deliveryType !== 'pickup')) {
     const pr = ask('ส่งที่ไหน (ชื่อ-หอ/ตึก-เบอร์โทร) หรือพิมพ์ "นัดรับ"');
@@ -575,7 +609,7 @@ async function checkout() {
     const groups = {};
     items.forEach(p => (groups[p.ownerId || 'none'] ||= []).push(p));
     await Promise.all(Object.entries(groups).map(([k, arr]) => addDoc(FB.collection(db, 'orders'), {
-      sellerId: k, buyerId: uid, buyerName: user.username, buyerContact: user.contact,
+      sellerId: k, sellerName: arr[0].seller || 'ร้านค้า', buyerId: uid, buyerName: user.username, buyerContact: user.contact,
       items: arr.map(p => ({ id: p.id, title: p.title, price: p.price })),
       total: arr.reduce((s, p) => s + p.price, 0),
       pp: arr[0].pp || '', addr, status: 'new', at: Date.now()
@@ -605,8 +639,20 @@ function renderOrders() {
 }
 
 function receipt(id) {
-  const o = orders.find(x => x.id === id); if (!o) return;
-  const txt = `UNIMARKET RECEIPT\n====================\nเลขที่: ${o.id}\nวันที่: ${o.date}\nผู้ซื้อ: ${user?.username || 'ลูกค้าทั่วไป'}\n--------------------\n${o.items.map(i => `- ${i.title} (${baht(i.price)})`).join('\n')}\n--------------------\nรวมทั้งสิ้น: ${baht(o.total)}\nขอบคุณที่ใช้บริการ`;
+  const o = orders.find(x => x.id === id) || sOrders.find(x => x.id === id); if (!o) return;
+  const shop = o.sellerName || byId(o.items[0]?.id)?.seller || 'ไม่ระบุ';
+  const pstat = o.status === 'cancelled' ? (o.slip ? 'ยกเลิก (เคยแนบสลิปแล้ว ต้องติดต่อขอคืนเงิน)' : 'ยกเลิก (ยังไม่ชำระ)') : (PAYST[o.status] || o.status);
+  const L = '--------------------';
+  const txt = ['UNIMARKET RECEIPT', '====================',
+    'เลขที่: ' + o.id,
+    'วันที่สั่งซื้อ: ' + new Date(o.at).toLocaleString('th-TH'),
+    o.paidAt ? 'วันที่แนบสลิป: ' + new Date(o.paidAt).toLocaleString('th-TH') : null,
+    L, 'ร้านค้า: ' + shop, 'ผู้ซื้อ: ' + (o.buyerName || '-'), 'ติดต่อผู้ซื้อ: ' + (o.buyerContact || '-'),
+    'จัดส่ง/นัดรับ: ' + (o.addr || 'นัดรับ'), L,
+    ...o.items.map(i => `- ${i.title} (${baht(i.price)})`), L,
+    'รวมทั้งสิ้น: ' + baht(o.total), 'ช่องทางชำระ: PromptPay',
+    'สถานะการชำระเงิน: ' + pstat, 'สถานะออเดอร์: ' + (ST[o.status] || o.status), '', 'ขอบคุณที่ใช้บริการ'
+  ].filter(x => x !== null).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' }));
   a.download = `Receipt_${o.id}.txt`; a.click(); URL.revokeObjectURL(a.href);
@@ -624,7 +670,7 @@ function renderSellerOrders() {
       + (o.addr ? '<div class="text-slate-500"><i class="fa-solid fa-location-dot"></i> ' + esc(o.addr) + '</div>' : '')
       + noteHtml(o)
       + (o.slip ? '<div class="text-cyan-500 font-bold">สลิปการโอน</div><img src="' + esc(safeImg(o.slip)) + '" class="max-h-56 rounded-xl border border-slate-200 dark:border-slate-800" alt="สลิป">' : '')
-      + '<div class="flex justify-between items-center pt-1"><b class="text-fuchsia-500">รวม ' + baht(o.total) + '</b><span class="flex gap-2">' + a + c + '</span></div></div>';
+      + '<div class="flex justify-between items-center pt-1"><b class="text-fuchsia-500">รวม ' + baht(o.total) + '</b><span class="flex gap-2">' + a + c + '<button data-receipt="' + e + '" class="px-3 py-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 rounded-xl font-bold">ใบเสร็จ</button></span></div></div>';
   }).join('') : '';
 }
 
@@ -715,7 +761,7 @@ $('chatBtn').onclick = () => { conv = null; open('chatModal'); refreshChat() };
 $('chatBack').onclick = () => { conv = null; renderChat() };
 $('chatForm').onsubmit = async e => {
   e.preventDefault();
-  const t = $('chatInput').value.trim(); if (!t || !conv || !ready()) return;
+  const t = $('chatInput').value.trim(); if (!t || !conv || !ready() || blocked()) return;
   try {
     await addDoc(FB.collection(db, 'messages'), { ...conv, senderId: uid, name: user?.username || 'ผู้เยี่ยมชม', text: t, at: Date.now() });
     $('chatInput').value = '';
@@ -758,7 +804,7 @@ document.addEventListener('click', async e => {
   if (g('[data-problem]')) return reportProblem(g('[data-problem]').dataset.problem);
   if (g('#moreBtn')) { lim += 24; return startProducts(); }
   if (g('#adminBtn')) return openAdmin();
-  if (g('[data-adm]')) return admAct(g('[data-adm]').dataset.adm, g('[data-adm]').dataset.rid, g('[data-adm]').dataset.pid);
+  if (g('[data-adm]')) return admAct(g('[data-adm]').dataset.adm, g('[data-adm]').dataset.rid, g('[data-adm]').dataset.pid, g('[data-adm]').dataset.sid);
 });
 
 const priceLbl = () => $('priceLbl').textContent = +$('price').value >= 50000 ? 'ไม่จำกัด' : baht($('price').value);
@@ -809,7 +855,7 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   try {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js");
     const F = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-    ({ addDoc, updateDoc, deleteDoc, doc } = F);
+    ({ addDoc, updateDoc, deleteDoc, doc, setDoc } = F);
     const app = initializeApp(firebaseConfig);
     db = F.getFirestore(app);
     A = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js");
@@ -820,13 +866,15 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
     A.onAuthStateChanged(auth, u => {
       uid = u?.uid || null; if (!u) user = null;
       $('adminBtn').classList.add('hidden');
+      banned = false;
+      if (u) F.getDoc(F.doc(db, 'bans', u.uid)).then(s => { banned = s.exists(); if (banned) toast('บัญชีของคุณถูกระงับ', 'error') }).catch(() => {});
       if (u) F.getDoc(F.doc(db, 'admins', u.uid)).then(s => { if (s.exists()) $('adminBtn').classList.remove('hidden') }).catch(() => {});
       renderUser(); subscribe(); render(); if (active) fillModal();
     });
     startProducts = () => {
       pUnsub?.();
       pUnsub = F.onSnapshot(F.query(col, F.limit(lim)), snap => {
-        products = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        products = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(p => !p.hidden || p.ownerId === uid);
         render();
         if (active) { active = byId(active.id); active ? fillModal() : close('productModal') }
         const hm = location.hash.match(/^#p=(.+)/); if (hm && !active && byId(hm[1])) openProduct(hm[1]);
@@ -842,3 +890,6 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
 </script>
 </body>
 </html>
+</pre>
+        </body>
+    </html>
