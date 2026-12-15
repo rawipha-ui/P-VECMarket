@@ -44,6 +44,7 @@
     </div>
     <div class="flex items-center gap-1 sm:gap-2">
       <button id="themeBtn" class="ico" title="สลับโหมด" aria-label="สลับโหมด"><i id="themeIcon" class="fa-solid fa-sun text-lg"></i></button>
+      <button id="qrBtn" class="ico" title="QR Code เข้าเว็บ" aria-label="QR Code เข้าเว็บ"><i class="fa-solid fa-qrcode text-lg"></i></button>
       <div id="userArea"></div>
       <button id="ordersBtn" class="ico" title="คำสั่งซื้อ" aria-label="คำสั่งซื้อ"><i class="fa-solid fa-truck-fast text-lg"></i><span id="ordersBadge" class="badge bg-cyan-500 hidden"></span></button>
       <button id="wishBtn" class="ico" title="ที่ถูกใจ" aria-label="ที่ถูกใจ"><i class="fa-solid fa-heart text-lg"></i><span id="wishBadge" class="badge bg-rose-500 hidden"></span></button>
@@ -199,6 +200,15 @@
 <div id="payModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6 text-center space-y-3"><h3 class="font-black">ชำระเงินผ่าน PromptPay</h3><p id="payAmt" class="text-2xl font-black gt"></p><div id="qr" class="flex justify-center bg-white p-2 rounded-xl text-xs text-slate-500"></div><input id="slipF" type="file" accept="image/*" class="text-xs w-full"><div class="flex gap-2"><button data-close class="flex-1 py-2 card rounded-xl">ปิด</button><button id="slipGo" class="btn flex-1 py-2">ส่งสลิป</button></div></div></div>
 <div id="adminModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-lg w-full p-6 max-h-[85vh] overflow-y-auto"><div class="flex justify-between mb-3"><h3 class="font-black">แอดมิน: รายงาน</h3><button data-close aria-label="ปิด">✕</button></div><div id="admList" class="space-y-2 text-xs"></div></div></div>
 <div id="askModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6"><p id="askQ" class="font-bold mb-3"></p><input id="askIn" class="inp mb-3"><div class="flex gap-2"><button id="askNo" class="flex-1 py-2 card rounded-xl">ยกเลิก</button><button id="askOk" class="btn flex-1 py-2">ตกลง</button></div></div></div>
+
+<!-- QR -->
+<div id="qrModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-xs w-full p-6 text-center space-y-3 relative">
+  <button aria-label="ปิด" data-close class="absolute top-4 right-4 text-slate-400"><i class="fa-solid fa-xmark text-lg"></i></button>
+  <h3 class="font-black">สแกนเพื่อเข้า UniMarket</h3>
+  <div id="siteQr" class="flex justify-center bg-white p-3 rounded-xl"></div>
+  <p id="siteUrl" class="text-[11px] text-slate-400 break-all"></p>
+  <div class="flex gap-2"><button id="qrCopy" class="card flex-1 py-2 rounded-xl text-xs font-bold">คัดลอกลิงก์</button><button id="qrSave" class="btn flex-1 py-2 text-xs">บันทึกรูป QR</button></div>
+</div></div>
 
 <script type="module">
 // ================= CONFIG =================
@@ -565,7 +575,7 @@ $('cmtForm').onsubmit = async e => {
 };
 
 function share(k) {
-const u = location.href.split('#')[0] + '#p=' + (active?.id || '');
+  const u = location.href.split('#')[0] + '#p=' + (active?.id || '');
   if (k === 'copy') return navigator.clipboard?.writeText(u).then(() => toast('คัดลอกลิงก์แล้ว', 'info'));
   const s = { facebook: 'https://www.facebook.com/sharer/sharer.php?u=', line: 'https://social-plugins.line.me/lineit/share?url=' }[k];
   window.open(s + encodeURIComponent(u), '_blank', 'noopener,width=600,height=400');
@@ -812,6 +822,20 @@ $('sellBtn').onclick = () => openSell();
 $('ordersBtn').onclick = () => { renderOrders(); renderSellerOrders(); open('ordersModal') };
 $('cartBtn').onclick = () => $('cart').classList.toggle('translate-x-full');
 $('cartClose').onclick = () => $('cart').classList.add('translate-x-full');
+const siteUrl = () => location.origin + location.pathname;
+$('qrBtn').onclick = () => {
+  $('siteUrl').textContent = siteUrl();
+  $('siteQr').innerHTML = '';
+  try { new QRCode($('siteQr'), { text: siteUrl(), width: 220, height: 220 }) } catch { $('siteQr').textContent = 'สร้าง QR ไม่สำเร็จ' }
+  open('qrModal');
+};
+$('qrCopy').onclick = () => navigator.clipboard?.writeText(siteUrl()).then(() => toast('คัดลอกลิงก์แล้ว', 'info'));
+$('qrSave').onclick = () => {
+  const c = $('siteQr').querySelector('canvas'); if (!c) return toast('ยังไม่มีรูป QR', 'error');
+  const o = document.createElement('canvas'); o.width = o.height = c.width + 40;
+  const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.drawImage(c, 20, 20);
+  const a = document.createElement('a'); a.href = o.toDataURL('image/png'); a.download = 'unimarket-qr.png'; a.click();
+};
 $('checkout').onclick = checkout;
 $('fDel').onchange = togglePick;
 $('slipGo').onclick = sendSlip;
