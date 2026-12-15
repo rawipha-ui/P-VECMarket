@@ -177,7 +177,9 @@
     <h3 id="chatTitle" class="font-black flex-1 line-clamp-1">ข้อความ</h3>
     <button aria-label="ปิด" data-close class="text-slate-400"><i class="fa-solid fa-xmark text-lg"></i></button>
   </div>
+  <div id="chatHead" class="hidden"></div>
   <div id="chatBody" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
+  <div id="chatQuick" class="px-3 pt-2 hidden"></div>
   <form id="chatForm" style="display:none" class="p-3 border-t border-slate-200 dark:border-slate-800 gap-2">
     <input id="chatInput" required maxlength="500" placeholder="พิมพ์ข้อความ..." class="inp flex-1"><button class="btn px-4">ส่ง</button>
   </form>
@@ -710,10 +712,27 @@ function refreshChat() {
   if (isOpen) renderChat();
 }
 
+const QUICK_BUY = ['ยังมีของอยู่ไหมครับ', 'ลดได้ไหมครับ', 'นัดรับที่ไหนได้บ้างครับ', 'ขอดูรูปเพิ่มได้ไหมครับ'];
+const QUICK_SELL = ['ยังมีของอยู่ครับ', 'ขอบคุณที่สนใจครับ', 'รอสักครู่นะครับ', 'ได้ครับ นัดรับได้เลย'];
+function drawChatHead() {
+  const h = $('chatHead'), q = $('chatQuick');
+  if (!conv) { h.classList.add('hidden'); q.classList.add('hidden'); return; }
+  const p = byId(conv.productId), asBuyer = conv.buyerId === uid;
+  const c = String(p?.contact || '').trim(), isLine = c.startsWith('@') || /line/i.test(c);
+  const call = !asBuyer || !c ? '' : isLine
+    ? `<a target="_blank" rel="noopener" href="https://line.me/ti/p/~${encodeURIComponent(c.replace(/^line\s*:?\s*/i, '').replace(/^@/, ''))}" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold"><i class="fa-brands fa-line"></i> LINE</a>`
+    : `<a href="tel:${esc(c.replace(/[^\d+]/g, ''))}" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-[11px] font-bold"><i class="fa-solid fa-phone"></i> โทร</a>`;
+  const pick = !asBuyer && p?.pickupLocation ? '<button data-chatpick class="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-[11px] font-bold">📍 ส่งจุดนัดรับ</button>' : '';
+  h.innerHTML = `<div class="flex items-center gap-2 p-3 border-b border-slate-200 dark:border-slate-800"><img src="${esc(p ? imgsOf(p)[0] : NOIMG)}" class="w-11 h-11 rounded-xl object-cover" alt=""><div class="flex-1 min-w-0"><p class="text-xs font-bold line-clamp-1">${esc(conv.productTitle)}</p><p class="text-xs font-black text-fuchsia-500">${p ? baht(p.price) : ''}</p></div>${call}${pick}<button data-chatreport aria-label="รายงาน" title="รายงานสินค้า" class="text-slate-400 hover:text-rose-500 px-1"><i class="fa-solid fa-flag"></i></button></div><p class="px-3 py-1.5 text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">🛡️ ควรนัดรับในวิทยาลัย และตรวจสินค้าก่อนโอนเงิน</p>`;
+  h.classList.remove('hidden');
+  q.innerHTML = '<div class="flex gap-2 overflow-x-auto hs">' + (asBuyer ? QUICK_BUY : QUICK_SELL).map(t => `<button data-quick="${esc(t)}" class="shrink-0 px-3 py-1.5 rounded-full border border-fuchsia-500/50 text-fuchsia-500 text-[11px] font-bold">${esc(t)}</button>`).join('') + '</div>';
+  q.classList.remove('hidden');
+}
 function renderChat() {
   const body = $('chatBody');
   $('chatBack').style.display = conv ? 'block' : 'none';
   $('chatForm').style.display = conv ? 'flex' : 'none';
+  drawChatHead();
   if (conv) {
     $('chatTitle').textContent = conv.productTitle;
     const l = threadMsgs(conv.threadId);
@@ -790,6 +809,9 @@ document.addEventListener('click', async e => {
     try { await updateDoc(doc(db, 'orders', id), { status: 'ack' }); await decStock(id); toast('รับออเดอร์แล้ว') } catch { toast('ไม่สำเร็จ', 'error') }
     return;
   }
+  if (g('[data-quick]')) { if (conv) { $('chatInput').value = g('[data-quick]').dataset.quick; $('chatForm').requestSubmit() } return; }
+  if (g('[data-chatpick]')) { const p = byId(conv?.productId); if (p?.pickupLocation) { $('chatInput').value = '📍 จุดนัดรับ: ' + p.pickupLocation; $('chatForm').requestSubmit() } return; }
+  if (g('[data-chatreport]')) { const prev = active; active = byId(conv?.productId); if (!active) { active = prev; return toast('ไม่พบสินค้า', 'error') } await report(); active = prev; return; }
   if (g('[data-id]')) return openProduct(g('[data-id]').dataset.id);
   if (g('[data-cat]')) { cat = g('[data-cat]').dataset.cat; wishOnly = false; return render(); }
   if (g('[data-thumb]')) return $('mImg').src = g('[data-thumb]').src;
