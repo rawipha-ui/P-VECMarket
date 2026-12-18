@@ -168,6 +168,7 @@
 <div id="ordersModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-lg w-full p-6 relative max-h-[85vh] flex flex-col">
   <button aria-label="ปิด" data-close class="absolute top-4 right-4 text-slate-400"><i class="fa-solid fa-xmark text-lg"></i></button>
   <h3 class="text-lg font-black mb-3">คำสั่งซื้อและใบเสร็จ</h3>
+  <div id="ordTabs" class="flex gap-2 mb-3"></div>
   <div class="overflow-y-auto"><div id="sellerOrders" class="space-y-3 mb-3"></div><div id="ordersList" class="space-y-3"></div></div></div></div>
 
 <!-- Chat -->
@@ -307,6 +308,17 @@ let cat = 'ทั้งหมด', wishOnly = false, shopId = null, shopInfo = '
 let msgMap = new Map(), sOrders = [], unsubs = [], conv = null, seen = ls('um_seen', {});
 const CATS = ['ทั้งหมด', 'ไอที', 'แฟชั่น', 'หนังสือ', 'ของใช้ทั่วไป'];
 const byId = id => products.find(p => p.id === id);
+
+// ---------- order tabs (กำลังดำเนินการ / ประวัติ) ----------
+let ordTab = 'active';
+const isHist = o => o.status === 'done' || o.status === 'cancelled';
+const inTab = o => ordTab === 'history' ? isHist(o) : !isHist(o);
+function renderOrderTabs() {
+  const all = [...orders, ...sOrders];
+  const nA = all.filter(o => !isHist(o)).length, nH = all.filter(isHist).length;
+  $('ordTabs').innerHTML = [['active', '🛒 กำลังดำเนินการ', nA], ['history', '🧾 ประวัติ', nH]].map(([k, t, n]) =>
+    `<button data-otab="${k}" class="flex-1 px-3 py-2 rounded-xl text-xs font-bold ${ordTab === k ? 'btn' : 'card text-slate-500'}">${t} (${n})</button>`).join('');
+}
 
 // ---------- comments ----------
 const drawCmts = () => {
@@ -660,8 +672,10 @@ async function checkout() {
 }
 
 function renderOrders() {
-  $('ordersBadge').textContent = orders.length; $('ordersBadge').classList.toggle('hidden', !orders.length);
-  $('ordersList').innerHTML = orders.length ? orders.map(o => {
+  renderOrderTabs();
+  const nAct = orders.filter(o => !isHist(o)).length, shown = orders.filter(inTab);
+  $('ordersBadge').textContent = nAct; $('ordersBadge').classList.toggle('hidden', !nAct);
+  $('ordersList').innerHTML = shown.length ? shown.map(o => {
     const e = esc(o.id);
     const b = o.status === 'ack' ? obtn('bg-fuchsia-600 text-white', 'data-pay="' + e + '"', 'จ่ายเงิน / แนบสลิป')
       : o.status === 'shipped' ? obtn('bg-emerald-600 text-white', 'data-st="done" data-oid="' + e + '"', 'รับของแล้ว')
@@ -673,7 +687,7 @@ function renderOrders() {
       + (o.addr ? '<div class="text-slate-500"><i class="fa-solid fa-location-dot"></i> ' + esc(o.addr) + '</div>' : '')
       + noteHtml(o)
       + '<div class="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-slate-800"><b class="text-fuchsia-500">รวม ' + baht(o.total) + '</b><span class="flex gap-2">' + b + x + '<button data-receipt="' + e + '" class="px-3 py-1 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 rounded-xl font-bold">ใบเสร็จ</button></span></div></div>';
-  }).join('') : '<p class="text-center text-xs text-slate-400 py-10">ยังไม่มีคำสั่งซื้อ</p>';
+  }).join('') : '<p class="text-center text-xs text-slate-400 py-10">' + (ordTab === 'history' ? 'ยังไม่มีประวัติคำสั่งซื้อ' : 'ไม่มีคำสั่งซื้อที่กำลังดำเนินการ') + '</p>';
 }
 
 function receipt(id) {
@@ -698,7 +712,8 @@ function receipt(id) {
 }
 
 function renderSellerOrders() {
-  const l = [...sOrders].sort((a, b) => b.at - a.at);
+  renderOrderTabs();
+  const l = sOrders.filter(inTab).sort((a, b) => b.at - a.at);
   $('sellerOrders').innerHTML = l.length ? '<h4 class="text-xs font-bold text-emerald-500">📥 ออเดอร์ที่ร้านคุณได้รับ</h4>' + l.map(o => {
     const e = esc(o.id);
     const a = o.status === 'new' ? obtn('bg-emerald-600 text-white', 'data-oack="' + e + '"', 'รับออเดอร์')
@@ -977,6 +992,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (g('[data-ctab]')) { chatFilter = g('[data-ctab]').dataset.ctab; return renderChat() }
+  if (g('[data-otab]')) { ordTab = g('[data-otab]').dataset.otab; renderOrders(); renderSellerOrders(); return; }
   if (g('[data-chatgo]')) return close('chatModal');
   if (g('[data-chatlogin]')) { close('chatModal'); return open('loginModal') }
   if (g('[data-zoom]')) return zoom(g('[data-zoom]').src);
@@ -1023,7 +1039,7 @@ $('logo').onclick = () => { shopId = null; shopInfo = ''; cat = 'ทั้งห
 $('themeBtn').onclick = () => setTheme(!document.documentElement.classList.contains('dark'));
 $('wishBtn').onclick = () => { wishOnly = !wishOnly; render() };
 $('sellBtn').onclick = () => openSell();
-$('ordersBtn').onclick = () => { renderOrders(); renderSellerOrders(); open('ordersModal') };
+$('ordersBtn').onclick = () => { ordTab = 'active'; renderOrders(); renderSellerOrders(); open('ordersModal') };
 $('cartBtn').onclick = () => $('cart').classList.toggle('translate-x-full');
 $('cartClose').onclick = () => $('cart').classList.add('translate-x-full');
 const siteUrl = () => location.origin + location.pathname;
