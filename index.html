@@ -71,6 +71,7 @@
         <b id="priceLbl" class="text-fuchsia-500 min-w-[60px]">ไม่จำกัด</b></label>
       <select id="fltCond" class="card px-3 py-2 rounded-2xl font-semibold outline-none"><option value="">ทุกสภาพ</option><option>มือหนึ่ง</option><option>มือสอง</option></select>
       <label class="card px-3 py-2 rounded-2xl font-semibold"><input type="checkbox" id="fltStock"> ยังมีของ</label>
+      <label id="giftWrap" class="card px-3 py-2 rounded-2xl font-semibold hidden"><input type="checkbox" id="fltGift"> 🎁 ของขวัญ</label>
       <select id="sort" class="card px-3 py-2 rounded-2xl font-semibold outline-none">
         <option value="new">มาใหม่ล่าสุด</option><option value="asc">ราคาต่ำ → สูง</option><option value="desc">ราคาสูง → ต่ำ</option>
       </select>
@@ -111,6 +112,7 @@
       <div><label class="lbl">สภาพ</label><select id="fCond" class="inp"><option>มือสอง</option><option>มือหนึ่ง</option></select></div>
       <div><label class="lbl">จำนวน</label><input id="fQty" type="number" min="1" value="1" class="inp"></div>
     </div>
+    <label class="flex items-center gap-2 text-xs font-bold text-rose-500"><input type="checkbox" id="fGift"> 🎁 เหมาะเป็นของขวัญ (ขึ้นป้าย และให้คนกรองหาได้ช่วงเทศกาล)</label>
     <div><label class="lbl">PromptPay (เบอร์/เลขบัตร) สำหรับรับเงิน</label><input id="fPP" maxlength="13" inputmode="numeric" class="inp"></div>
     <div><label class="lbl">ชื่อผู้ขาย *</label><input id="fSeller" required maxlength="40" class="inp"></div>
     <div><label class="lbl">ช่องทางติดต่อ *</label><input id="fContact" required maxlength="40" class="inp"></div>
@@ -338,6 +340,7 @@ const badges = p => {
   const a = [];
   if (!p.isSold && p.createdAt && Date.now() - p.createdAt < 3 * 864e5) a.push(['🆕 ใหม่', 'bg-emerald-500']);
   if (!p.isSold && p.qty >= 2 && p.qty <= 3) a.push(['เหลือ ' + p.qty + ' ชิ้น', 'bg-amber-500']);
+  if (!p.isSold && p.gift) a.push(['🎁 ของขวัญ', 'bg-rose-500']);
   return a.length ? '<div class="absolute bottom-3 left-3 flex gap-1">' + a.map(([t, c]) => `<span class="text-[10px] font-black text-white px-2 py-0.5 rounded-full ${c}">${t}</span>`).join('') + '</div>' : '';
 };
 const STEPS = ['new', 'ack', 'paid', 'shipped', 'done'], STL = ['สั่งซื้อ', 'ผู้ขายรับ', 'ชำระเงิน', 'ส่งมอบ', 'เสร็จสิ้น'];
@@ -514,7 +517,7 @@ function render() {
   const list = products.filter(p =>
     (cat === 'ทั้งหมด' || p.category === cat) && p.price <= max &&
     (!wishOnly || wish.includes(p.id)) && (!shopId || p.ownerId === shopId) &&
-    (!$('fltCond').value || p.cond === $('fltCond').value) && (!$('fltStock').checked || !p.isSold) &&
+    (!$('fltCond').value || p.cond === $('fltCond').value) && (!$('fltStock').checked || !p.isSold) && (!$('fltGift').checked || p.gift) &&
     (!q || [p.title, p.desc, p.seller, p.category, p.pickupLocation].some(v => (v || '').toLowerCase().includes(q))));
   const s = $('sort').value;
   list.sort(s === 'asc' ? (a, b) => a.price - b.price : s === 'desc' ? (a, b) => b.price - a.price : (a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -585,7 +588,7 @@ function openSell(p = null) {
   if (p) {
     $('fTitle').value = p.title; $('fPrice').value = p.price; $('fCat').value = p.category; $('fDel').value = p.deliveryType || 'delivery';
     $('fPick').value = p.pickupLocation || ''; $('fDesc').value = p.desc || ''; $('fCond').value = p.cond || 'มือสอง';
-    $('fQty').value = p.qty ?? 1; $('fPP').value = p.pp || '';
+    $('fQty').value = p.qty ?? 1; $('fPP').value = p.pp || ''; $('fGift').checked = !!p.gift;
   }
   if (!p && user.pp) $('fPP').value = user.pp;
   picked = [];
@@ -622,7 +625,7 @@ $('sellForm').onsubmit = async e => {
       title: $('fTitle').value.trim(), price: Math.max(0, +$('fPrice').value || 0), category: $('fCat').value,
       deliveryType: $('fDel').value, pickupLocation: $('fPick').value.trim(),
       cond: $('fCond').value, qty: Math.max(1, +$('fQty').value || 1),
-      pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
+      gift: $('fGift').checked, pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
       sellerAvatar: user?.avatar || '', sellerBio: user?.bio || ''
     };
     const url = $('fUrl').value.trim();
@@ -1141,7 +1144,7 @@ document.addEventListener('click', async e => {
 });
 
 const priceLbl = () => $('priceLbl').textContent = +$('price').value >= 50000 ? 'ไม่จำกัด' : baht($('price').value);
-$('logo').onclick = () => { shopId = null; shopInfo = ''; cat = 'ทั้งหมด'; wishOnly = false; $('search').value = $('searchM').value = ''; $('price').value = 50000; $('sort').value = 'new'; $('fltCond').value = ''; $('fltStock').checked = false; priceLbl(); render() };
+$('logo').onclick = () => { shopId = null; shopInfo = ''; cat = 'ทั้งหมด'; wishOnly = false; $('search').value = $('searchM').value = ''; $('price').value = 50000; $('sort').value = 'new'; $('fltCond').value = ''; $('fltStock').checked = false; $('fltGift').checked = false; priceLbl(); render() };
 $('themeBtn').onclick = () => setTheme(!document.documentElement.classList.contains('dark'));
 $('wishBtn').onclick = () => { wishOnly = !wishOnly; render() };
 $('sellBtn').onclick = () => openSell();
@@ -1184,7 +1187,7 @@ $('loginForm').onsubmit = async e => {
   } catch { toast('เข้าสู่ระบบไม่สำเร็จ', 'error') }
 };
 $('price').oninput = () => { priceLbl(); render() };
-$('sort').onchange = $('fltCond').onchange = $('fltStock').onchange = render;
+$('sort').onchange = $('fltCond').onchange = $('fltStock').onchange = $('fltGift').onchange = render;
 $('search').oninput = deb(() => { $('searchM').value = $('search').value; render() });
 $('searchM').oninput = deb(() => { $('search').value = $('searchM').value; render() });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal.open').forEach(m => close(m.id)) });
@@ -1274,16 +1277,16 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   // ---- ตั้งค่าเทศกาล (เพิ่ม/แก้ช่วงวันที่ได้ตรงนี้) ----
   const SEASONS = {
     xmas:      { on: () => inR(12, 1, 12, 26), kind: 'snow', n: 110, v: [.3, 1.2], s: [2, 14], sway: 1.2,
-                 hat: '🎅', theme: '#16a34a', greet: '🎄 Merry Christmas! หาของขวัญให้คนพิเศษที่ตลาดนัดวกศ.' },
+                 name: 'คริสต์มาส', date: [12, 25], gift: true, hat: '🎅', theme: '#16a34a', greet: '🎄 Merry Christmas! หาของขวัญให้คนพิเศษที่ตลาดนัดวกศ.' },
     newyear:   { on: () => inR(12, 27, 1, 3), kind: 'confetti', n: 70, v: [1, 2.4], s: [5, 9], sway: 1.5,
                  colors: ['#ec4899', '#8b5cf6', '#06b6d4', '#facc15', '#34d399'],
-                 hat: '🎉', theme: '#f59e0b', greet: `🎆 สวัสดีปีใหม่ ${nyThai}! ขอให้ขายดีทุกชิ้น` },
+                 name: 'ปีใหม่', date: [1, 1], gift: true, hat: '🎉', theme: '#f59e0b', greet: `🎆 สวัสดีปีใหม่ ${nyThai}! ขอให้ขายดีทุกชิ้น` },
     valentine: { on: () => inR(2, 10, 2, 14), kind: 'emoji', n: 24, v: [.5, 1.2], s: [14, 26], sway: 1.4, up: true,
-                 chars: ['❤️', '💖', '💕'], hat: '💘', theme: '#e11d48', greet: '💝 วาเลนไทน์นี้ หาของขวัญให้คนที่รัก' },
+                 chars: ['❤️', '💖', '💕'], name: 'วาเลนไทน์', date: [2, 14], gift: true, hat: '💘', theme: '#e11d48', greet: '💝 วาเลนไทน์นี้ หาของขวัญให้คนที่รัก' },
     songkran:  { on: () => inR(4, 11, 4, 16), kind: 'emoji', n: 45, v: [2, 4.5], s: [12, 20], sway: .4,
-                 chars: ['💧', '💦'], hat: '💦', theme: '#0ea5e9', greet: '💦 สุขสันต์วันสงกรานต์! สาดความสนุกกัน' },
+                 chars: ['💧', '💦'], name: 'สงกรานต์', date: [4, 13], hat: '💦', theme: '#0ea5e9', greet: '💦 สุขสันต์วันสงกรานต์! สาดความสนุกกัน' },
     halloween: { on: () => inR(10, 24, 10, 31), kind: 'emoji', n: 22, v: [.6, 1.4], s: [16, 28], sway: 1.6,
-                 chars: ['🎃', '🦇', '👻'], hat: '🎃', theme: '#f97316', greet: '🎃 Happy Halloween! ของเด็ดต้องไม่พลาด' }
+                 chars: ['🎃', '🦇', '👻'], name: 'ฮาโลวีน', date: [10, 31], hat: '🎃', theme: '#f97316', greet: '🎃 Happy Halloween! ของเด็ดต้องไม่พลาด' }
   };
 
   const key = qs && SEASONS[qs] ? qs : Object.keys(SEASONS).find(k => SEASONS[k].on());
@@ -1315,9 +1318,35 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
 
   // ---- ตกแต่งหน้าเว็บ: ข้อความทักทาย / หมวกที่โลโก้ / สี theme ----
   const hero = document.querySelector('main section');
-  if (hero) { const b = document.createElement('div');
-    b.className = 'mt-4 inline-block px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs sm:text-sm font-bold';
-    b.textContent = cfg.greet; hero.appendChild(b); }
+  if (hero) {
+    const row = document.createElement('div'); row.className = 'mt-4 flex flex-wrap items-center gap-2';
+    const pill = 'px-4 py-1.5 rounded-full border text-xs sm:text-sm font-bold';
+    const b = document.createElement('div'); b.className = pill + ' bg-white/10 border-white/20'; b.textContent = cfg.greet; row.appendChild(b);
+
+    // นับถอยหลังถึงวันเทศกาล (ซ่อนเองถ้ายังเหลือเกิน 45 วัน หรือเลยวันไปแล้ว)
+    const left = () => {
+      const n = new Date(), t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+      const tg = new Date(n.getFullYear(), cfg.date[0] - 1, cfg.date[1]); if (tg < t0) tg.setFullYear(tg.getFullYear() + 1);
+      return Math.round((tg - t0) / 864e5);
+    };
+    const cd = document.createElement('div'); cd.className = pill + ' bg-amber-400/15 border-amber-300/40 text-amber-200';
+    const upd = () => { const d = left();
+      cd.textContent = d === 0 ? `🎉 วันนี้คือวัน${cfg.name}!` : d === 1 ? `⏳ พรุ่งนี้วัน${cfg.name}แล้ว!` : `⏳ อีก ${d} วันถึง${cfg.name}`;
+      cd.style.display = (d <= 45 || qs) ? '' : 'none'; };
+    upd(); setInterval(upd, 60000); row.appendChild(cd);
+
+    // ปุ่มลัดไปดูสินค้าที่ติดป้ายของขวัญ
+    if (cfg.gift) {
+      const gb = document.createElement('button'); gb.type = 'button';
+      gb.className = pill + ' bg-rose-500/20 border-rose-300/40 text-rose-100 hover:bg-rose-500/30 transition';
+      gb.textContent = '🎁 ดูของขวัญ →';
+      gb.onclick = () => { const c = document.getElementById('fltGift'), t = document.getElementById('title');
+        c.checked = true; c.dispatchEvent(new Event('change')); t.style.scrollMarginTop = '90px'; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      row.appendChild(gb);
+    }
+    hero.appendChild(row);
+  }
+  if (cfg.gift) document.getElementById('giftWrap')?.classList.remove('hidden');
   const lg = document.querySelector('#logo > div');
   if (lg) { lg.style.position = 'relative';
     const h = document.createElement('span'); h.textContent = cfg.hat;
