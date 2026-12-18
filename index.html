@@ -1251,10 +1251,14 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   background:rgba(255,255,255,.85);border:1px solid rgba(148,163,184,.4);box-shadow:0 4px 14px rgba(0,0,0,.15);transition:.2s}
 .dark #fxBtn{background:rgba(15,23,42,.85)}
 #fxBtn.off{opacity:.45;filter:grayscale(1)}
-/* ตกแต่งขอบบนการ์ดสินค้าตามเทศกาล */
-.fx-cards #grid>[data-id]{box-shadow:0 0 0 1px var(--fx-edge),0 8px 24px -10px var(--fx-glow)}
-.fx-cards #grid>[data-id]::before{content:'';position:absolute;left:0;right:0;top:0;height:24px;z-index:1;pointer-events:none;
-  background:var(--fx-cap) repeat-x left top/60px 24px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
+/* ตกแต่งขอบบนการ์ดสินค้าตามเทศกาล (เกาะนอกกรอบ) */
+.fx-cards #grid{row-gap:2.25rem;padding-top:.75rem}
+.fx-cards #grid>[data-id]{overflow:visible;box-shadow:0 0 0 1px var(--fx-edge),0 8px 24px -10px var(--fx-glow)}
+.fx-cards #grid>[data-id]>div.aspect-square{border-radius:1.5rem 1.5rem 0 0}
+.fx-cards #grid>[data-id]::before{content:'';position:absolute;left:-6px;right:-6px;top:-22px;height:60px;z-index:1;pointer-events:none;
+  background:var(--fx-cap) repeat-x left top/120px 60px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.fx-cards #grid>[data-id]:nth-child(3n+2)::before{transform:scaleX(-1);background-position:-35px 0}
+.fx-cards #grid>[data-id]:nth-child(3n)::before{top:-18px;height:48px;background-size:96px 48px;background-position:-20px 0}
 .fx-cards #grid>[data-id] span.absolute{z-index:2}
 </style>
 <script>
@@ -1287,19 +1291,24 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   const cfg = SEASONS[key];
 
   // ---- ตกแต่งขอบบนการ์ดสินค้า (หิมะเกาะ / หัวใจ / หยดน้ำ ฯลฯ) ----
-  const CAPD = 'M0,0H60V9C56,9 55,17 49,17C43,17 43,11 38,11C33,11 32,20 26,20C20,20 20,12 14,12C8,12 7,16 3,16C1,16 0,12 0,9Z';
-  const drip = (top, shade) => `<path transform='translate(0,2)' fill='${shade}' d='${CAPD}'/><path fill='${top}' d='${CAPD}'/>`;
-  const heart = (x, y) => `<path fill='#fb7185' transform='translate(${x},${y}) scale(.9)' d='M0,-2C-3,-6 -8,-2 0,5C8,-2 3,-6 0,-2Z'/>`;
+  // ลายยาว 120x60 ขอบการ์ดอยู่ที่ y=22 ส่วนที่อยู่เหนือเส้นนี้ยื่นออกมานอกกรอบ
+  const CAPD = 'M0,14C14,7 28,7 42,11C56,15 70,6 86,8C100,10 112,8 120,14L120,26C116,26 114,40 108,40C102,40 102,28 96,28C90,28 90,34 84,34C78,34 78,26 70,26C62,26 62,46 54,46C46,46 46,28 38,28C32,28 31,36 26,36C21,36 20,26 14,26C8,26 7,30 4,30C2,30 0,28 0,26Z';
+  const blob = (c1, c2, r1, r2, drop) => `<defs><linearGradient id='b' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='1' stop-color='${c2}'/></linearGradient><linearGradient id='r' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${r1}'/><stop offset='1' stop-color='${r2}'/></linearGradient></defs>`
+    + `<path transform='translate(0,3)' fill='url(#r)' d='${CAPD}'/><path fill='url(#b)' d='${CAPD}'/>`
+    + [[54, 55], [108, 48], [26, 44]].map(([x, y]) => `<path fill='${drop}' transform='translate(${x},${y})' d='M0,-4C2,-1 3,1 3,2.5A3,3 0 0 1 -3,2.5C-3,1 -2,-1 0,-4Z'/>`).join('')
+    + `<g fill='#fff' opacity='.85'><circle cx='20' cy='15' r='1'/><circle cx='47' cy='12' r='.8'/><circle cx='73' cy='17' r='1'/><circle cx='99' cy='13' r='.9'/><circle cx='112' cy='20' r='.8'/></g>`;
+  const heart = (x, y) => `<path fill='#fb7185' transform='translate(${x},${y}) scale(1.2)' d='M0,-2C-3,-6 -8,-2 0,5C8,-2 3,-6 0,-2Z'/>`;
+  const star = (x, y, c) => `<path fill='${c}' transform='translate(${x},${y})' d='M0,-5L1.2,-1.2L5,0L1.2,1.2L0,5L-1.2,1.2L-5,0L-1.2,-1.2Z'/>`;
   const CAPS = {
-    xmas: drip('#ffffff', '#bcd6f5'),
-    songkran: drip('#7dd3fc', '#0284c7'),
-    halloween: drip('#fb923c', '#c2410c'),
-    valentine: `<path d='M0,4Q15,10 30,4T60,4' stroke='#f472b6' stroke-width='1.5' fill='none'/>${heart(15, 11)}${heart(45, 11)}`,
-    newyear: `<circle cx='8' cy='6' r='2.2' fill='#facc15'/><circle cx='22' cy='13' r='1.6' fill='#ec4899'/><circle cx='36' cy='5' r='2' fill='#06b6d4'/><circle cx='50' cy='12' r='2.2' fill='#facc15'/><path d='M29 15l1 2.5 2.5 1-2.5 1L29 22l-1-2.5-2.5-1 2.5-1z' fill='#fde68a'/>`
+    xmas: blob('#ffffff', '#d6eaff', '#8fc3f7', '#5aa0ee', '#7cb8f5'),
+    songkran: blob('#e0f7ff', '#9fdcff', '#38bdf8', '#0284c7', '#38bdf8'),
+    halloween: blob('#ffd7a8', '#fb923c', '#ea580c', '#9a3412', '#f97316'),
+    valentine: `<path d='M0,20Q30,34 60,20T120,20' stroke='#f472b6' stroke-width='1.6' fill='none'/>${heart(30, 31)}${heart(90, 31)}${heart(60, 22)}`,
+    newyear: `<path d='M0,20Q30,30 60,20T120,20' stroke='#fbbf24' stroke-width='1.2' fill='none'/>${star(20, 28, '#facc15')}${star(60, 24, '#fde68a')}${star(100, 28, '#f472b6')}<circle cx='40' cy='30' r='2' fill='#06b6d4'/><circle cx='80' cy='31' r='2' fill='#facc15'/><circle cx='8' cy='24' r='1.6' fill='#ec4899'/><circle cx='112' cy='24' r='1.6' fill='#34d399'/>`
   };
   const GLOW = { xmas: '186,230,253', newyear: '250,204,21', valentine: '244,114,182', songkran: '56,189,248', halloween: '249,115,22' };
   const rs = document.documentElement.style;
-  rs.setProperty('--fx-cap', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='60' height='24' viewBox='0 0 60 24'>${CAPS[key]}</svg>`)}")`);
+  rs.setProperty('--fx-cap', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'>${CAPS[key]}</svg>`)}")`);
   rs.setProperty('--fx-edge', `rgba(${GLOW[key]},.45)`);
   rs.setProperty('--fx-glow', `rgba(${GLOW[key]},.5)`);
 
