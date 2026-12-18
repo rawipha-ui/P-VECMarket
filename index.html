@@ -152,6 +152,7 @@
           <button data-act="del" class="text-rose-500"><i class="fa-solid fa-trash"></i> ลบ</button>
         </div>
       </div>
+      <p id="mBio" class="hidden text-[11px] text-slate-500"></p>
       <div id="mContact"></div>
       <button data-offer class="text-[11px] text-violet-500 mr-3"><i class="fa-solid fa-hand-holding-dollar"></i> ต่อรองราคา</button><button data-report class="text-[11px] text-slate-400"><i class="fa-solid fa-flag"></i> รายงานสินค้านี้</button>
     </div>
@@ -211,6 +212,27 @@
 <div id="payModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6 text-center space-y-3"><h3 class="font-black">ชำระเงินผ่าน PromptPay</h3><p id="payAmt" class="text-2xl font-black gt"></p><div id="qr" class="flex justify-center bg-white p-2 rounded-xl text-xs text-slate-500"></div><input id="slipF" type="file" accept="image/*" class="text-xs w-full"><div class="flex gap-2"><button data-close class="flex-1 py-2 card rounded-xl">ปิด</button><button id="slipGo" class="btn flex-1 py-2">ส่งสลิป</button></div></div></div>
 <div id="adminModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-lg w-full p-6 max-h-[85vh] overflow-y-auto"><div class="flex justify-between mb-3"><h3 class="font-black">แอดมิน: รายงาน</h3><button data-close aria-label="ปิด">✕</button></div><div id="admList" class="space-y-2 text-xs"></div></div></div>
 <div id="askModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6"><p id="askQ" class="font-bold mb-3"></p><input id="askIn" class="inp mb-3"><div class="flex gap-2"><button id="askNo" class="flex-1 py-2 card rounded-xl">ยกเลิก</button><button id="askOk" class="btn flex-1 py-2">ตกลง</button></div></div></div>
+
+<!-- Profile -->
+<div id="profileModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6 relative max-h-[90vh] overflow-y-auto">
+  <button aria-label="ปิด" data-close class="absolute top-4 right-4 text-slate-400"><i class="fa-solid fa-xmark text-lg"></i></button>
+  <h3 class="text-xl font-black text-center mb-4">โปรไฟล์ของฉัน</h3>
+  <form id="profForm" class="space-y-3">
+    <div class="flex flex-col items-center gap-2">
+      <div id="pfAva" class="w-24 h-24 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-950 border-2 border-fuchsia-500 flex items-center justify-center text-4xl text-slate-400"></div>
+      <div class="flex gap-2 text-xs">
+        <label class="card px-3 py-1.5 rounded-xl font-bold cursor-pointer"><i class="fa-solid fa-camera"></i> เปลี่ยนรูป<input id="pfFile" type="file" accept="image/*" class="hidden"></label>
+        <button type="button" id="pfRm" class="card px-3 py-1.5 rounded-xl font-bold text-rose-500">ลบรูป</button>
+      </div>
+      <p id="pfStat" class="text-[11px] text-slate-400"></p>
+    </div>
+    <div><label class="lbl">ชื่อคุณหรือชื่อร้าน *</label><input id="pfName" required maxlength="40" class="inp"></div>
+    <div><label class="lbl">เบอร์โทร หรือ Line ID *</label><input id="pfContact" required maxlength="40" placeholder="0812345678 หรือ @myline" class="inp"></div>
+    <div><label class="lbl">แนะนำร้าน / ตัวคุณ (ไม่เกิน 120 ตัวอักษร)</label><textarea id="pfBio" rows="2" maxlength="120" class="inp"></textarea></div>
+    <div><label class="lbl">PromptPay หลัก (เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก)</label><input id="pfPP" maxlength="13" inputmode="numeric" class="inp"></div>
+    <label class="flex items-start gap-2 text-[11px] text-slate-500"><input type="checkbox" id="pfSync" checked class="mt-0.5"> อัปเดตชื่อร้าน ช่องทางติดต่อ รูป คำแนะนำ และ PromptPay ในสินค้าที่ลงขายไว้แล้วด้วย</label>
+    <button id="pfSubmit" class="btn w-full py-3">💾 บันทึกโปรไฟล์</button>
+  </form></div></div>
 
 <!-- QR -->
 <div id="qrModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-xs w-full p-6 text-center space-y-3 relative">
@@ -509,7 +531,7 @@ function render() {
         ${badges(p)}
         ${p.isSold ? '<span class="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-white font-black text-sm">SOLD OUT</span>' : ''}
       </div>
-      <div class="p-4"><span class="text-[10px] font-bold text-slate-400"><i class="fa-solid fa-store"></i> ${esc(p.seller || 'ร้านค้า')}<span class="text-amber-500">${starTxt(p.ownerId)}</span></span>
+      <div class="p-4"><span class="text-[10px] font-bold text-slate-400">${p.sellerAvatar ? `<img src="${esc(safeImg(p.sellerAvatar))}" class="inline w-4 h-4 rounded-full object-cover align-middle" alt="">` : '<i class="fa-solid fa-store"></i>'} ${esc(p.seller || 'ร้านค้า')}<span class="text-amber-500">${starTxt(p.ownerId)}</span></span>
         <h4 class="font-bold text-sm line-clamp-1">${esc(p.title)}</h4>
         <p class="text-fuchsia-500 font-black text-lg mt-1">${baht(p.price)}</p></div>
     </div>`).join('')
@@ -532,8 +554,9 @@ function fillModal() {
     + (p.pickupLocation && p.deliveryType !== 'delivery' ? ` · ${p.pickupLocation}` : '')
     + ' · ' + (p.cond ? p.cond + ' · ' : '') + 'เหลือ ' + (p.qty ?? 1) + ' ชิ้น';
   $('mDesc').textContent = p.desc || 'ไม่มีรายละเอียดเพิ่มเติม';
-  $('mSeller').innerHTML = '<i class="fa-solid fa-store"></i> ' + esc(p.seller || 'ผู้ขาย') + '<span class="text-amber-500 font-semibold text-xs">' + starTxt(p.ownerId) + '</span>'; $('mSeller').style.cursor = 'pointer';
+  $('mSeller').innerHTML = (p.sellerAvatar ? '<img src="' + esc(safeImg(p.sellerAvatar)) + '" class="inline w-6 h-6 rounded-full object-cover align-middle" alt="">' : '<i class="fa-solid fa-store"></i>') + ' ' + esc(p.seller || 'ผู้ขาย') + '<span class="text-amber-500 font-semibold text-xs">' + starTxt(p.ownerId) + '</span>'; $('mSeller').style.cursor = 'pointer';
   $('mSold').classList.toggle('hidden', !p.isSold);
+  $('mBio').textContent = p.sellerBio || ''; $('mBio').classList.toggle('hidden', !p.sellerBio);
   const b = $('addCart'); b.disabled = !!p.isSold;
   b.innerHTML = p.isSold ? 'สินค้าขายแล้ว' : '<i class="fa-solid fa-bag-shopping"></i> เพิ่มลงตะกร้า';
   const c = String(p.contact || '').trim(), isLine = c.startsWith('@') || /line/i.test(c);
@@ -564,6 +587,7 @@ function openSell(p = null) {
     $('fPick').value = p.pickupLocation || ''; $('fDesc').value = p.desc || ''; $('fCond').value = p.cond || 'มือสอง';
     $('fQty').value = p.qty ?? 1; $('fPP').value = p.pp || '';
   }
+  if (!p && user.pp) $('fPP').value = user.pp;
   picked = [];
   $('sellTitle').textContent = p ? '✏️ แก้ไขสินค้า' : 'ลงขายสินค้าใหม่';
   $('sellSubmit').textContent = p ? '💾 บันทึกการแก้ไข' : '🚀 โพสต์ลงขาย';
@@ -598,7 +622,8 @@ $('sellForm').onsubmit = async e => {
       title: $('fTitle').value.trim(), price: Math.max(0, +$('fPrice').value || 0), category: $('fCat').value,
       deliveryType: $('fDel').value, pickupLocation: $('fPick').value.trim(),
       cond: $('fCond').value, qty: Math.max(1, +$('fQty').value || 1),
-      pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim()
+      pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
+      sellerAvatar: user?.avatar || '', sellerBio: user?.bio || ''
     };
     const url = $('fUrl').value.trim();
     const images = newImgs.length ? newImgs : url ? [url] : null;
@@ -755,7 +780,7 @@ function renderSellerOrders() {
 // ---------- user / theme ----------
 function renderUser() {
   $('userArea').innerHTML = user
-    ? `<div class="flex items-center gap-2 bg-violet-100 dark:bg-violet-950/60 px-3 py-1.5 rounded-2xl text-xs font-bold text-violet-600 dark:text-violet-300"><i class="fa-solid fa-user-circle"></i> ${esc(user.username)} <button id="logout" class="text-slate-400 hover:text-rose-500">ออก</button></div>`
+    ? `<div class="flex items-center gap-2 bg-violet-100 dark:bg-violet-950/60 px-3 py-1.5 rounded-2xl text-xs font-bold text-violet-600 dark:text-violet-300"><button data-profile title="โปรไฟล์ของฉัน" class="flex items-center gap-1.5 min-w-0">${user.avatar ? `<img src="${esc(safeImg(user.avatar))}" class="w-6 h-6 rounded-full object-cover" alt="">` : '<i class="fa-solid fa-user-circle text-base"></i>'}<span class="truncate max-w-[80px] sm:max-w-[140px]">${esc(user.username)}</span></button> <button id="logout" class="text-slate-400 hover:text-rose-500">ออก</button></div>`
     : `<button id="loginBtn" class="btn px-3.5 py-2 text-xs"><i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ</button>`;
 }
 function setTheme(dark) {
@@ -1013,6 +1038,55 @@ function zoom(src) {
   d.innerHTML = '<img class="max-w-full max-h-full rounded-xl" alt="">'; d.firstChild.src = src; d.onclick = () => d.remove(); document.body.appendChild(d);
 }
 
+// ---------- profile ----------
+let pfAva = '';
+const sq = (f, n = 128) => new Promise((res, rej) => {
+  const i = new Image(), u = URL.createObjectURL(f);
+  i.onload = () => {
+    const s = Math.min(i.width, i.height), c = document.createElement('canvas'); c.width = c.height = n;
+    c.getContext('2d').drawImage(i, (i.width - s) / 2, (i.height - s) / 2, s, s, 0, 0, n, n);
+    URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .75));
+  };
+  i.onerror = rej; i.src = u;
+});
+const drawPfAva = () => { $('pfAva').innerHTML = pfAva ? `<img src="${esc(safeImg(pfAva))}" class="w-full h-full object-cover" alt="">` : '<i class="fa-solid fa-user"></i>' };
+function openProfile() {
+  if (!user || !uid) { toast('กรุณาเข้าสู่ระบบก่อน', 'error'); return open('loginModal'); }
+  pfAva = user.avatar || '';
+  $('pfName').value = user.username || ''; $('pfContact').value = user.contact || '';
+  $('pfBio').value = user.bio || ''; $('pfPP').value = user.pp || '';
+  const r = rat[uid], n = products.filter(p => p.ownerId === uid).length;
+  $('pfStat').textContent = (r?.n ? '★' + (r.s / r.n).toFixed(1) + ' (' + r.n + ' รีวิว) · ' : 'ยังไม่มีรีวิว · ') + 'ลงขาย ' + n + ' รายการ';
+  drawPfAva(); open('profileModal');
+}
+$('pfFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { pfAva = await sq(f); drawPfAva() } catch { toast('อ่านไฟล์รูปไม่สำเร็จ', 'error') }
+};
+$('pfRm').onclick = () => { pfAva = ''; drawPfAva() };
+$('profForm').onsubmit = async e => {
+  e.preventDefault();
+  const username = $('pfName').value.trim(), contact = $('pfContact').value.trim(), bio = $('pfBio').value.trim(), pp = $('pfPP').value.trim();
+  if (!username || !contact) return toast('กรุณากรอกชื่อและช่องทางติดต่อ', 'error');
+  if (pp && !/^(\d{10}|\d{13})$/.test(pp)) return toast('PromptPay ต้องเป็นเบอร์ 10 หลัก หรือเลขบัตร 13 หลัก', 'error');
+  const btn = $('pfSubmit'); btn.disabled = true;
+  user = { ...user, username, contact, bio, pp, avatar: pfAva };
+  save('um_user', user); renderUser();
+  let msg = 'บันทึกโปรไฟล์แล้ว';
+  if (FB && uid) {
+    try { await setDoc(doc(db, 'users', uid), { username, contact, bio, pp, avatar: pfAva, at: Date.now() }) } catch {}
+    if ($('pfSync').checked) {
+      try {
+        const s = await FB.getDocs(FB.query(col, FB.where('ownerId', '==', uid)));
+        const upd = { seller: username, contact, sellerAvatar: pfAva, sellerBio: bio }; if (pp) upd.pp = pp;
+        await Promise.all(s.docs.map(d => updateDoc(d.ref, upd)));
+        if (s.size) msg += ' และอัปเดตสินค้า ' + s.size + ' รายการ';
+      } catch (err) { console.error(err); msg += ' (อัปเดตสินค้าเก่าไม่สำเร็จ)' }
+    }
+  }
+  btn.disabled = false; close('profileModal'); toast(msg);
+};
+
 // ---------- events ----------
 document.addEventListener('click', async e => {
   const t = e.target, g = s => t.closest(s);
@@ -1023,6 +1097,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (g('[data-ctab]')) { chatFilter = g('[data-ctab]').dataset.ctab; return renderChat() }
+  if (g('[data-profile]')) return openProfile();
   if (g('[data-otab]')) { ordTab = g('[data-otab]').dataset.otab; renderOrders(); renderSellerOrders(); return; }
   if (g('[data-chatgo]')) return close('chatModal');
   if (g('[data-chatlogin]')) { close('chatModal'); return open('loginModal') }
@@ -1102,7 +1177,9 @@ $('loginForm').onsubmit = async e => {
   if (!A) return toast('ระบบล็อกอินยังไม่พร้อม ลองรีเฟรชหน้าเว็บ', 'error');
   try {
     if (!auth.currentUser) await A.signInWithPopup(auth, new A.GoogleAuthProvider());
-    user = prof; save('um_user', user); renderUser(); close('loginModal'); toast('ยินดีต้อนรับคุณ ' + user.username);
+    let old = {};
+    try { if (FB) { const s = await FB.getDoc(doc(db, 'users', auth.currentUser.uid)); if (s.exists()) old = s.data() } } catch {}
+    user = { ...old, ...prof }; save('um_user', user); renderUser(); close('loginModal'); toast('ยินดีต้อนรับคุณ ' + user.username);
     try { Notification.requestPermission() } catch {}
   } catch { toast('เข้าสู่ระบบไม่สำเร็จ', 'error') }
 };
@@ -1144,6 +1221,7 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
       uid = u?.uid || null; if (!u) user = null;
       $('adminBtn').classList.add('hidden');
       banned = false;
+      if (u && !user) F.getDoc(F.doc(db, 'users', u.uid)).then(s => { if (s.exists() && !user) { user = s.data(); save('um_user', user); renderUser(); if (active) fillModal() } }).catch(() => {});
       if (u) F.getDoc(F.doc(db, 'bans', u.uid)).then(s => { banned = s.exists(); if (banned) toast('บัญชีของคุณถูกระงับ', 'error') }).catch(() => {});
       if (u) F.getDoc(F.doc(db, 'admins', u.uid)).then(s => { if (s.exists()) $('adminBtn').classList.remove('hidden') }).catch(() => {});
       renderUser(); subscribe(); render(); if (active) fillModal();
