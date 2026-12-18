@@ -309,6 +309,29 @@ let msgMap = new Map(), sOrders = [], unsubs = [], conv = null, seen = ls('um_se
 const CATS = ['ทั้งหมด', 'ไอที', 'แฟชั่น', 'หนังสือ', 'ของใช้ทั่วไป'];
 const byId = id => products.find(p => p.id === id);
 
+// ---------- ratings / badges / stepper / status notifications ----------
+let rat = {};
+const starTxt = id => { const r = rat[id]; return r && r.n ? ' · ★' + (r.s / r.n).toFixed(1) + ' (' + r.n + ')' : '' };
+const badges = p => {
+  const a = [];
+  if (!p.isSold && p.createdAt && Date.now() - p.createdAt < 3 * 864e5) a.push(['🆕 ใหม่', 'bg-emerald-500']);
+  if (!p.isSold && p.qty >= 2 && p.qty <= 3) a.push(['เหลือ ' + p.qty + ' ชิ้น', 'bg-amber-500']);
+  return a.length ? '<div class="absolute bottom-3 left-3 flex gap-1">' + a.map(([t, c]) => `<span class="text-[10px] font-black text-white px-2 py-0.5 rounded-full ${c}">${t}</span>`).join('') + '</div>' : '';
+};
+const STEPS = ['new', 'ack', 'paid', 'shipped', 'done'], STL = ['สั่งซื้อ', 'ผู้ขายรับ', 'ชำระเงิน', 'ส่งมอบ', 'เสร็จสิ้น'];
+const stepper = o => {
+  if (o.status === 'cancelled') return '';
+  const i = STEPS.indexOf(o.status);
+  return '<div class="flex gap-1 pt-1">' + STL.map((t, k) =>
+    '<div class="flex-1 text-center"><div class="h-1.5 rounded-full ' + (k <= i ? 'bg-fuchsia-500' : 'bg-slate-200 dark:bg-slate-800') + '"></div><p class="mt-1 text-[9px] ' + (k <= i ? 'text-fuchsia-500 font-bold' : 'text-slate-400') + '">' + t + '</p></div>').join('') + '</div>';
+};
+const buyerMsg = o => o.status === 'ack' ? 'ผู้ขายรับออเดอร์แล้ว กดจ่ายเงินได้เลย'
+  : o.status === 'shipped' ? 'ผู้ขายส่งมอบแล้ว อย่าลืมกด "รับของแล้ว"'
+  : o.status === 'cancelled' && o.cancelBy === 'seller' ? 'ผู้ขายยกเลิกออเดอร์' + (o.cancelWhy ? ': ' + o.cancelWhy : '') : null;
+const sellerMsg = o => o.status === 'paid' ? 'ผู้ซื้อแนบสลิปแล้ว ตรวจสอบได้เลย'
+  : o.status === 'done' ? 'ผู้ซื้อยืนยันรับของแล้ว'
+  : o.status === 'cancelled' && o.cancelBy === 'buyer' ? 'ผู้ซื้อยกเลิกออเดอร์' + (o.cancelWhy ? ': ' + o.cancelWhy : '') : null;
+
 // ---------- order tabs (กำลังดำเนินการ / ประวัติ) ----------
 let ordTab = 'active';
 const isHist = o => o.status === 'done' || o.status === 'cancelled';
@@ -483,9 +506,10 @@ function render() {
       <div class="relative aspect-square bg-slate-100 dark:bg-slate-950 overflow-hidden">
         <img src="${esc(imgsOf(p)[0])}" loading="lazy" onerror="this.src='${NOIMG}'" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 ${p.isSold ? 'grayscale' : ''}" alt="">
         <span class="absolute top-3 left-3 text-[10px] font-black bg-white/90 dark:bg-slate-950/80 text-fuchsia-500 px-3 py-1 rounded-full">${esc(p.category)}</span>
+        ${badges(p)}
         ${p.isSold ? '<span class="absolute inset-0 bg-slate-950/60 flex items-center justify-center text-white font-black text-sm">SOLD OUT</span>' : ''}
       </div>
-      <div class="p-4"><span class="text-[10px] font-bold text-slate-400"><i class="fa-solid fa-store"></i> ${esc(p.seller || 'ร้านค้า')}</span>
+      <div class="p-4"><span class="text-[10px] font-bold text-slate-400"><i class="fa-solid fa-store"></i> ${esc(p.seller || 'ร้านค้า')}<span class="text-amber-500">${starTxt(p.ownerId)}</span></span>
         <h4 class="font-bold text-sm line-clamp-1">${esc(p.title)}</h4>
         <p class="text-fuchsia-500 font-black text-lg mt-1">${baht(p.price)}</p></div>
     </div>`).join('')
@@ -508,7 +532,7 @@ function fillModal() {
     + (p.pickupLocation && p.deliveryType !== 'delivery' ? ` · ${p.pickupLocation}` : '')
     + ' · ' + (p.cond ? p.cond + ' · ' : '') + 'เหลือ ' + (p.qty ?? 1) + ' ชิ้น';
   $('mDesc').textContent = p.desc || 'ไม่มีรายละเอียดเพิ่มเติม';
-  $('mSeller').innerHTML = '<i class="fa-solid fa-store"></i> ' + esc(p.seller || 'ผู้ขาย'); $('mSeller').style.cursor = 'pointer';
+  $('mSeller').innerHTML = '<i class="fa-solid fa-store"></i> ' + esc(p.seller || 'ผู้ขาย') + '<span class="text-amber-500 font-semibold text-xs">' + starTxt(p.ownerId) + '</span>'; $('mSeller').style.cursor = 'pointer';
   $('mSold').classList.toggle('hidden', !p.isSold);
   const b = $('addCart'); b.disabled = !!p.isSold;
   b.innerHTML = p.isSold ? 'สินค้าขายแล้ว' : '<i class="fa-solid fa-bag-shopping"></i> เพิ่มลงตะกร้า';
@@ -682,7 +706,7 @@ function renderOrders() {
       : o.status === 'done' ? obtn('bg-amber-500 text-white', 'data-rate="' + e + '"', 'ให้คะแนน') : '';
     const x = o.status === 'new' ? obtn('bg-slate-200 dark:bg-slate-800 text-rose-500', 'data-cancel="' + e + '"', 'ยกเลิก')
       : (o.status === 'paid' || o.status === 'shipped') && !o.problem ? obtn('bg-slate-200 dark:bg-slate-800 text-amber-600', 'data-problem="' + e + '"', 'แจ้งปัญหา') : '';
-    return '<div class="bg-slate-50 dark:bg-slate-950 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs space-y-2"><div class="flex justify-between"><b>#' + esc(String(o.id).slice(0, 6)) + ' <span class="font-normal text-slate-400">' + esc(o.date) + '</span></b><span class="text-cyan-500 font-bold">' + esc(ST[o.status] || o.status) + '</span></div>'
+    return '<div class="bg-slate-50 dark:bg-slate-950 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs space-y-2"><div class="flex justify-between"><b>#' + esc(String(o.id).slice(0, 6)) + ' <span class="font-normal text-slate-400">' + esc(o.date) + '</span></b><span class="text-cyan-500 font-bold">' + esc(ST[o.status] || o.status) + '</span></div>' + stepper(o)
       + o.items.map(i => '<div class="flex justify-between"><span class="line-clamp-1">' + esc(i.title) + '</span><b>' + baht(i.price) + '</b></div>').join('')
       + (o.addr ? '<div class="text-slate-500"><i class="fa-solid fa-location-dot"></i> ' + esc(o.addr) + '</div>' : '')
       + noteHtml(o)
@@ -719,7 +743,7 @@ function renderSellerOrders() {
     const a = o.status === 'new' ? obtn('bg-emerald-600 text-white', 'data-oack="' + e + '"', 'รับออเดอร์')
       : o.status === 'paid' ? obtn('bg-cyan-600 text-white', 'data-st="shipped" data-oid="' + e + '"', 'ส่งมอบแล้ว') : '';
     const c = ['new', 'ack', 'paid'].includes(o.status) ? obtn('bg-slate-200 dark:bg-slate-800 text-rose-500', 'data-cancel="' + e + '"', 'ยกเลิก') : '';
-    return '<div class="bg-emerald-50 dark:bg-emerald-950/30 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 text-xs space-y-1"><div class="flex justify-between"><b>' + esc(o.buyerName) + ' · ' + esc(o.buyerContact) + '</b><span class="font-bold text-emerald-500">' + esc(ST[o.status] || o.status) + '</span></div>'
+    return '<div class="bg-emerald-50 dark:bg-emerald-950/30 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 text-xs space-y-1"><div class="flex justify-between"><b>' + esc(o.buyerName) + ' · ' + esc(o.buyerContact) + '</b><span class="font-bold text-emerald-500">' + esc(ST[o.status] || o.status) + '</span></div>' + stepper(o)
       + o.items.map(i => '<div class="flex justify-between"><span class="line-clamp-1">' + esc(i.title) + '</span><b>' + baht(i.price) + '</b></div>').join('')
       + (o.addr ? '<div class="text-slate-500"><i class="fa-solid fa-location-dot"></i> ' + esc(o.addr) + '</div>' : '')
       + noteHtml(o)
@@ -903,14 +927,21 @@ function subscribe() {
   };
   listenMsgs('buyerId', uid);
   listenMsgs('sellerId', uid);
+  let bInit = true;
   unsubs.push(FB.onSnapshot(FB.query(FB.collection(db, 'orders'), FB.where('buyerId', '==', uid)), s => {
-    orders = s.docs.map(d => ({ ...d.data(), id: d.id, date: new Date(d.data().at).toLocaleDateString('th-TH') })).sort((a, b) => b.at - a.at);
+    const prev = new Map(orders.map(x => [x.id, x.status]));
+    const next = s.docs.map(d => ({ ...d.data(), id: d.id, date: new Date(d.data().at).toLocaleDateString('th-TH') })).sort((a, b) => b.at - a.at);
+    if (!bInit) next.forEach(o => { const was = prev.get(o.id); if (was && was !== o.status) { const m = buyerMsg(o); if (m) notify('📦 ออเดอร์ #' + String(o.id).slice(0, 6), m) } });
+    bInit = false; orders = next;
     renderOrders(); if ($('chatModal').classList.contains('open')) renderChat();
   }, e => console.error(e)));
   let init = true;
   unsubs.push(FB.onSnapshot(FB.query(FB.collection(db, 'orders'), FB.where('sellerId', '==', uid)), snap => {
     if (!init) snap.docChanges().forEach(c => { const o = c.doc.data(); if (c.type === 'added') notify(`🛒 ออเดอร์ใหม่จาก ${o.buyerName}`, `${o.items.length} รายการ รวม ${baht(o.total)}`) });
-    init = false; sOrders = snap.docs.map(d => ({ ...d.data(), id: d.id })); renderSellerOrders();
+    const prevS = new Map(sOrders.map(x => [x.id, x.status]));
+    const nextS = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    if (!init) nextS.forEach(o => { const was = prevS.get(o.id); if (was && was !== o.status) { const m = sellerMsg(o); if (m) notify('🛒 ออเดอร์ #' + String(o.id).slice(0, 6), m) } });
+    init = false; sOrders = nextS; renderSellerOrders();
     if ($('chatModal').classList.contains('open')) renderChat();
     tryAuto();
   }, e => console.error(e)));
@@ -1104,6 +1135,11 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
     auth = A.getAuth(app); storage = S.getStorage(app);
     col = F.collection(db, "products");
     FB = F;
+    F.onSnapshot(F.collection(db, 'reviews'), s => {
+      rat = {};
+      s.docs.forEach(d => { const r = d.data(); if (!r.sellerId) return; const x = rat[r.sellerId] ||= { s: 0, n: 0 }; x.s += +r.rating || 0; x.n++ });
+      render(); if (active) fillModal();
+    }, e => console.warn('reviews', e));
     A.onAuthStateChanged(auth, u => {
       uid = u?.uid || null; if (!u) user = null;
       $('adminBtn').classList.add('hidden');
