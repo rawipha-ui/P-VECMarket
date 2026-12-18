@@ -1291,6 +1291,7 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   const cfg = SEASONS[key];
 
   // ---- ตกแต่งขอบบนการ์ดสินค้า (หิมะเกาะ / หัวใจ / หยดน้ำ ฯลฯ) ----
+  const CARD_DECOR = false;   // เปลี่ยนเป็น true ถ้าอยากเปิดกลับมา
   // ลายยาว 120x60 ขอบการ์ดอยู่ที่ y=22 ส่วนที่อยู่เหนือเส้นนี้ยื่นออกมานอกกรอบ
   const CAPD = 'M0,14C14,7 28,7 42,11C56,15 70,6 86,8C100,10 112,8 120,14L120,26C116,26 114,40 108,40C102,40 102,28 96,28C90,28 90,34 84,34C78,34 78,26 70,26C62,26 62,46 54,46C46,46 46,28 38,28C32,28 31,36 26,36C21,36 20,26 14,26C8,26 7,30 4,30C2,30 0,28 0,26Z';
   const blob = (c1, c2, r1, r2, drop) => `<defs><linearGradient id='b' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='1' stop-color='${c2}'/></linearGradient><linearGradient id='r' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${r1}'/><stop offset='1' stop-color='${r2}'/></linearGradient></defs>`
@@ -1386,7 +1387,7 @@ renderUser(); renderOrders(); updateCart(); priceLbl(); render();
   let on = saved ? saved === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const btn = document.createElement('button'); btn.id = 'fxBtn'; btn.textContent = cfg.hat;
   btn.title = 'เปิด/ปิดเอฟเฟกต์เทศกาล'; btn.setAttribute('aria-label', 'เปิดหรือปิดเอฟเฟกต์เทศกาล');
-  const sync = () => { btn.classList.toggle('off', !on); document.documentElement.classList.toggle('fx-cards', on); on ? start() : stop() };
+  const sync = () => { btn.classList.toggle('off', !on); document.documentElement.classList.toggle('fx-cards', on && CARD_DECOR); on ? start() : stop() };
   btn.onclick = () => { on = !on; try { localStorage.setItem('um_fx', on ? 'on' : 'off') } catch {} sync() };
   document.body.appendChild(btn);
   addEventListener('resize', () => { if (on) resize() });
