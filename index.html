@@ -120,7 +120,8 @@
     <div><label class="lbl">ช่องทางติดต่อ *</label><input id="fContact" required maxlength="40" class="inp"></div>
     <div><label class="lbl">รูปภาพ (สูงสุด 4 รูป)</label>
       <input id="fFiles" type="file" accept="image/*" multiple class="text-xs w-full mb-2">
-      <input id="fUrl" type="url" placeholder="หรือวางลิงก์รูป https://..." class="inp !text-xs">
+      <textarea id="fUrl" rows="3" placeholder="หรือวางลิงก์รูป https://... (บรรทัดละ 1 ลิงก์)" class="inp !text-xs"></textarea>
+      <button type="button" id="imgClear" class="text-xs text-rose-500 mt-1">ล้างรูปที่เลือก</button>
       <div id="prev" class="flex gap-2 mt-2"></div></div>
     <div><label class="lbl">รายละเอียด</label><textarea id="fDesc" rows="3" maxlength="1000" class="inp"></textarea></div>
     <button id="sellSubmit" class="btn w-full py-3">🚀 โพสต์ลงขาย</button>
@@ -753,10 +754,13 @@ const shrink = f => new Promise((res, rej) => {
 
 $('fFiles').onchange = async e => {
   try {
-    picked = [...e.target.files].slice(0, 4); newImgs = await Promise.all(picked.map(shrink));
+    const more = await Promise.all([...e.target.files].map(shrink));
+    newImgs = [...newImgs, ...more].slice(0, 4); e.target.value = '';
     $('prev').innerHTML = newImgs.map(s => `<img src="${s}" class="w-12 h-12 rounded-lg object-cover" alt="">`).join('');
   } catch { toast('อ่านไฟล์รูปไม่สำเร็จ', 'error') }
 };
+
+$('imgClear').onclick = () => { newImgs = []; $('prev').innerHTML = ''; };
 
 $('sellForm').onsubmit = async e => {
   e.preventDefault();
@@ -771,8 +775,9 @@ $('sellForm').onsubmit = async e => {
       gift: $('fGift').checked, pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
       sellerAvatar: user?.avatar || '', sellerBio: user?.bio || ''
     };
-    const url = $('fUrl').value.trim();
-    const images = newImgs.length ? newImgs : url ? [url] : null;
+    const urls = $('fUrl').value.split(/\s+/).filter(u => /^https?:\/\//.test(u));
+    const all = [...newImgs, ...urls].slice(0, 4);
+    const images = all.length ? all : null;
     if (images && images.join('').length > 900000) { toast('รูปรวมกันใหญ่เกินไป ลองลดจำนวนรูป', 'error'); btn.disabled = false; return; }
     if (editing) {
       if (images) data.images = images;
