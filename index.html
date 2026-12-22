@@ -212,7 +212,11 @@
 
 <!-- Pay / Admin / Ask -->
 <div id="payModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6 text-center space-y-3"><h3 class="font-black">ชำระเงินผ่าน PromptPay</h3><p id="payAmt" class="text-2xl font-black gt"></p><div id="qr" class="flex justify-center bg-white p-2 rounded-xl text-xs text-slate-500"></div><input id="slipF" type="file" accept="image/*" class="text-xs w-full"><div class="flex gap-2"><button data-close class="flex-1 py-2 card rounded-xl">ปิด</button><button id="slipGo" class="btn flex-1 py-2">ส่งสลิป</button></div></div></div>
-<div id="adminModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-lg w-full p-6 max-h-[85vh] overflow-y-auto"><div class="flex justify-between mb-3"><h3 class="font-black">แอดมิน: รายงาน</h3><button data-close aria-label="ปิด">✕</button></div><div id="admList" class="space-y-2 text-xs"></div></div></div>
+<div id="adminModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-2xl w-full p-6 max-h-[85vh] overflow-y-auto flex flex-col">
+  <div class="flex justify-between mb-3"><h3 class="font-black">แผงควบคุมแอดมิน</h3><button data-close aria-label="ปิด">✕</button></div>
+  <div id="admTabs" class="flex gap-2 mb-3 overflow-x-auto hs"></div>
+  <div id="admBody" class="space-y-2 text-xs overflow-y-auto"></div>
+</div></div>
 <div id="askModal" class="modal"><div role="dialog" aria-modal="true" class="card rounded-3xl max-w-sm w-full p-6"><p id="askQ" class="font-bold mb-3"></p><input id="askIn" class="inp mb-3"><div class="flex gap-2"><button id="askNo" class="flex-1 py-2 card rounded-xl">ยกเลิก</button><button id="askOk" class="btn flex-1 py-2">ตกลง</button></div></div></div>
 
 <!-- Profile -->
@@ -330,6 +334,7 @@ let products = [], active = null, editing = null, newImgs = [];
 let user = ls('um_user', null), wish = ls('um_wish', []), orders = [], cart = ls('um_cart', []);
 let cat = 'ทั้งหมด', wishOnly = false, shopId = null, shopInfo = '', lim = 24, pUnsub, startProducts = () => {}, cUnsub, cmts = [], pay = null;
 let msgMap = new Map(), sOrders = [], unsubs = [], conv = null, seen = ls('um_seen', {});
+let admTab = 'reports', admProducts = null, admOrders = null, admBansCache = null, admSearch = '';
 const CATS = ['ทั้งหมด', 'ไอที', 'แฟชั่น', 'หนังสือ', 'ของใช้ทั่วไป'];
 const byId = id => products.find(p => p.id === id);
 
@@ -480,33 +485,166 @@ async function tryAuto() {
   }
 }
 
-// ---------- admin ----------
-async function openAdmin() {
-  open('adminModal');
+// ---------- admin dashboard ----------
+const ADM_TABS = [['reports', '🚩 รายงาน'], ['products', '📦 สินค้าทั้งหมด'], ['orders', '🧾 ออเดอร์ทั้งหมด'], ['users', '🚫 ผู้ใช้/แบน'], ['stats', '📊 สถิติ']];
+function drawAdmTabs() {
+  $('admTabs').innerHTML = ADM_TABS.map(([k, t]) => `<button data-admtab="${k}" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold ${admTab === k ? 'btn' : 'card text-slate-500'}">${t}</button>`).join('');
+}
+function openAdmin() { admTab = 'reports'; open('adminModal'); loadAdmTab(); }
+function loadAdmTab() {
+  drawAdmTabs();
+  if (admTab === 'reports') return renderAdmReports();
+  if (admTab === 'products') return renderAdmProducts();
+  if (admTab === 'orders') return renderAdmOrders();
+  if (admTab === 'users') return renderAdmUsers();
+  if (admTab === 'stats') return renderAdmStats();
+}
+
+// --- รายงาน ---
+async function renderAdmReports() {
+  $('admBody').innerHTML = '<p class="text-slate-400">กำลังโหลด...</p>';
   try {
     const [rs, bs] = await Promise.all([FB.getDocs(FB.collection(db, 'reports')), FB.getDocs(FB.collection(db, 'bans'))]);
     const bn = new Set(bs.docs.map(d => d.id));
     const rep = rs.docs.map(d => {
-      const r = d.data(), p = byId(r.productId);
+      const r = d.data(), p = byId(r.productId) || admProducts?.find(x => x.id === r.productId);
       return '<div class="card p-3 rounded-2xl"><b>' + esc(p?.title || r.productId) + '</b><p>' + esc(r.why) + '</p>'
         + '<button data-adm="del" data-rid="' + d.id + '" data-pid="' + esc(r.productId) + '" class="text-rose-500 mr-3">ลบสินค้า</button>'
         + (r.sellerId && !bn.has(r.sellerId) ? '<button data-adm="ban" data-sid="' + esc(r.sellerId) + '" class="text-amber-600 mr-3">แบนผู้ขาย</button>' : '')
         + '<button data-adm="ok" data-rid="' + d.id + '" class="text-slate-400">ปิดรายงาน</button></div>';
     }).join('');
-    const ban = bs.docs.map(d => '<div class="card p-3 rounded-2xl flex justify-between"><span>🚫 ' + esc(d.id.slice(0, 8)) + '… <span class="text-slate-400">' + esc(d.data().reason || '') + '</span></span><button data-adm="unban" data-sid="' + esc(d.id) + '" class="text-emerald-500">ปลดแบน</button></div>').join('');
-    $('admList').innerHTML = (ban ? '<h4 class="font-bold">ผู้ใช้ที่ถูกแบน</h4>' + ban : '') + '<h4 class="font-bold">รายงาน</h4>' + (rep || '<p class="text-slate-400">ไม่มีรายงาน</p>');
-  } catch { $('admList').textContent = 'อ่านไม่ได้ (ไม่ใช่แอดมิน?)' }
+    $('admBody').innerHTML = '<h4 class="font-bold mb-1">รายงานสินค้า (' + rs.size + ')</h4>' + (rep || '<p class="text-slate-400">ไม่มีรายงาน</p>');
+  } catch { $('admBody').innerHTML = '<p class="text-rose-500">อ่านไม่ได้ (ไม่ใช่แอดมิน?)</p>' }
 }
 async function admAct(a, rid, pid, sid) {
   try {
-    if (a === 'ban') await setDoc(doc(db, 'bans', sid), { at: Date.now(), auto: false, reason: 'admin' });
+    if (a === 'ban') { await setDoc(doc(db, 'bans', sid), { at: Date.now(), auto: false, reason: 'admin' }); admBansCache = null; }
     else if (a === 'unban') {
       await deleteDoc(doc(db, 'bans', sid));
       const rs = await FB.getDocs(FB.query(FB.collection(db, 'reports'), FB.where('sellerId', '==', sid)));
       await Promise.all(rs.docs.map(d => deleteDoc(d.ref)));
-    } else { if (a === 'del') await deleteDoc(doc(db, 'products', pid)); await deleteDoc(doc(db, 'reports', rid)); }
-    openAdmin();
+      admBansCache = null;
+    } else { if (a === 'del') { await deleteDoc(doc(db, 'products', pid)); admProducts = null; } await deleteDoc(doc(db, 'reports', rid)); }
+    loadAdmTab();
   } catch { toast('ไม่สำเร็จ', 'error') }
+}
+
+// --- สินค้าทั้งหมด ---
+async function renderAdmProducts() {
+  $('admBody').innerHTML = '<p class="text-slate-400">กำลังโหลด...</p>';
+  if (!admProducts) {
+    try { const s = await FB.getDocs(FB.collection(db, 'products')); admProducts = s.docs.map(d => ({ ...d.data(), id: d.id })); }
+    catch (e) { console.error(e); $('admBody').innerHTML = '<p class="text-rose-500">โหลดสินค้าทั้งหมดไม่สำเร็จ</p>'; return; }
+  }
+  drawAdmProducts();
+}
+function drawAdmProducts() {
+  const q = admSearch.toLowerCase();
+  const list = admProducts.filter(p => !q || (p.title + ' ' + (p.seller || '')).toLowerCase().includes(q));
+  $('admBody').innerHTML = `<input id="admProdSearch" placeholder="ค้นหาสินค้า/ผู้ขาย..." class="inp !py-1.5 !text-xs mb-2" value="${esc(admSearch)}">`
+    + `<p class="text-slate-400 mb-2">ทั้งหมด ${admProducts.length} รายการ · แสดง ${list.length} รายการ</p>`
+    + (list.length ? list.map(p => `
+      <div class="card p-3 rounded-2xl flex gap-3 items-center mb-2">
+        <img src="${esc(imgsOf(p)[0])}" class="w-12 h-12 rounded-xl object-cover shrink-0" alt="">
+        <div class="flex-1 min-w-0">
+          <b class="line-clamp-1">${esc(p.title)}</b>
+          <p class="text-slate-400">${esc(p.seller || '-')} · ${baht(p.price)}${p.isSold ? ' · <span class="text-rose-500 font-bold">ขายแล้ว</span>' : ''}${p.hidden ? ' · <span class="text-amber-500 font-bold">ซ่อนอยู่</span>' : ''}</p>
+        </div>
+        <div class="flex flex-col gap-1 shrink-0 text-right">
+          <button data-admhide="${esc(p.id)}" class="text-amber-600 font-bold">${p.hidden ? 'เลิกซ่อน' : 'ซ่อน'}</button>
+          <button data-admdelprod="${esc(p.id)}" class="text-rose-500 font-bold">ลบ</button>
+        </div>
+      </div>`).join('') : '<p class="text-slate-400">ไม่พบสินค้า</p>');
+  $('admProdSearch').oninput = deb(() => { admSearch = $('admProdSearch').value; drawAdmProducts(); });
+}
+async function admHideProduct(id) {
+  const p = admProducts?.find(x => x.id === id); if (!p) return;
+  try { await updateDoc(doc(db, 'products', id), { hidden: !p.hidden }); p.hidden = !p.hidden; drawAdmProducts(); toast('อัปเดตแล้ว') }
+  catch { toast('ไม่สำเร็จ', 'error') }
+}
+async function admDeleteProduct(id) {
+  if (!(await ask('ยืนยันการลบสินค้านี้? (แอดมิน)', false))) return;
+  try { await deleteDoc(doc(db, 'products', id)); admProducts = admProducts.filter(x => x.id !== id); drawAdmProducts(); toast('ลบสินค้าแล้ว') }
+  catch { toast('ไม่สำเร็จ', 'error') }
+}
+
+// --- ออเดอร์ทั้งหมด ---
+async function renderAdmOrders() {
+  $('admBody').innerHTML = '<p class="text-slate-400">กำลังโหลด...</p>';
+  if (!admOrders) {
+    try {
+      const s = await FB.getDocs(FB.query(FB.collection(db, 'orders'), FB.orderBy('at', 'desc'), FB.limit(100)));
+      admOrders = s.docs.map(d => ({ ...d.data(), id: d.id }));
+    } catch (e) { console.error(e); $('admBody').innerHTML = '<p class="text-rose-500">โหลดออเดอร์ไม่สำเร็จ (ต้องอัปเดต Firestore Rules ให้แอดมินอ่าน orders ได้ก่อน)</p>'; return; }
+  }
+  drawAdmOrders();
+}
+function drawAdmOrders() {
+  $('admBody').innerHTML = `<p class="text-slate-400 mb-2">ล่าสุด ${admOrders.length} ออเดอร์</p>`
+    + (admOrders.length ? admOrders.map(o => `
+      <div class="card p-3 rounded-2xl space-y-1 mb-2">
+        <div class="flex justify-between"><b>#${esc(String(o.id).slice(0, 6))}</b><span class="font-bold ${o.status === 'cancelled' ? 'text-rose-500' : 'text-cyan-500'}">${esc(ST[o.status] || o.status)}</span></div>
+        <p class="text-slate-400">ผู้ซื้อ: ${esc(o.buyerName || '-')} · ผู้ขาย: ${esc(o.sellerName || '-')}</p>
+        <p class="font-bold text-fuchsia-500">${baht(o.total)}</p>
+        ${o.status !== 'cancelled' && o.status !== 'done' ? `<button data-admcancel="${esc(o.id)}" class="text-rose-500 font-bold">บังคับยกเลิก (แอดมิน)</button>` : ''}
+      </div>`).join('') : '<p class="text-slate-400">ไม่มีออเดอร์</p>');
+}
+async function admForceCancel(id) {
+  const why = await ask('เหตุผลที่แอดมินยกเลิกออเดอร์นี้'); if (why === null) return;
+  try {
+    await updateDoc(doc(db, 'orders', id), { status: 'cancelled', cancelBy: 'admin', cancelWhy: why || '' });
+    const o = admOrders.find(x => x.id === id); if (o) { o.status = 'cancelled'; o.cancelBy = 'admin'; o.cancelWhy = why || ''; }
+    drawAdmOrders(); toast('ยกเลิกออเดอร์แล้ว');
+  } catch { toast('ไม่สำเร็จ', 'error') }
+}
+
+// --- ผู้ใช้ / แบน ---
+async function renderAdmUsers() {
+  $('admBody').innerHTML = '<p class="text-slate-400">กำลังโหลด...</p>';
+  try { const bs = await FB.getDocs(FB.collection(db, 'bans')); admBansCache = bs.docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { console.error(e); $('admBody').innerHTML = '<p class="text-rose-500">โหลดไม่สำเร็จ</p>'; return; }
+  drawAdmUsers();
+}
+function drawAdmUsers() {
+  const ban = admBansCache.map(b => '<div class="card p-3 rounded-2xl flex justify-between mb-2"><span>🚫 ' + esc(b.id.slice(0, 10)) + '… <span class="text-slate-400">' + esc(b.reason || '') + '</span></span><button data-adm="unban" data-sid="' + esc(b.id) + '" class="text-emerald-500 font-bold">ปลดแบน</button></div>').join('');
+  $('admBody').innerHTML =
+    `<div class="card p-3 rounded-2xl space-y-2 mb-3">
+      <b>แบนผู้ใช้ด้วย UID</b>
+      <input id="admBanUid" placeholder="วาง UID ผู้ใช้ที่ต้องการแบน" class="inp !py-1.5 !text-xs">
+      <input id="admBanWhy" placeholder="เหตุผล (ไม่บังคับ)" class="inp !py-1.5 !text-xs">
+      <button id="admBanGo" class="btn w-full py-2 text-xs">🚫 แบนผู้ใช้นี้</button>
+    </div>`
+    + `<h4 class="font-bold mb-1">ผู้ใช้ที่ถูกแบน (${admBansCache.length})</h4>`
+    + (ban || '<p class="text-slate-400">ไม่มีผู้ใช้ถูกแบน</p>');
+  $('admBanGo').onclick = async () => {
+    const uid2 = $('admBanUid').value.trim(), why = $('admBanWhy').value.trim();
+    if (!uid2) return toast('กรุณากรอก UID', 'error');
+    try { await setDoc(doc(db, 'bans', uid2), { at: Date.now(), auto: false, reason: why || 'admin' }); toast('แบนผู้ใช้แล้ว'); admBansCache = null; renderAdmUsers(); }
+    catch { toast('ไม่สำเร็จ', 'error') }
+  };
+}
+
+// --- สถิติ ---
+async function renderAdmStats() {
+  $('admBody').innerHTML = '<p class="text-slate-400">กำลังคำนวณสถิติ...</p>';
+  try {
+    if (!admProducts) { const s = await FB.getDocs(FB.collection(db, 'products')); admProducts = s.docs.map(d => ({ ...d.data(), id: d.id })); }
+    if (!admOrders) { const s = await FB.getDocs(FB.query(FB.collection(db, 'orders'), FB.orderBy('at', 'desc'), FB.limit(500))); admOrders = s.docs.map(d => ({ ...d.data(), id: d.id })); }
+    if (!admBansCache) { const s = await FB.getDocs(FB.collection(db, 'bans')); admBansCache = s.docs.map(d => ({ id: d.id, ...d.data() })); }
+  } catch (e) { console.error(e); $('admBody').innerHTML = '<p class="text-rose-500">คำนวณสถิติไม่สำเร็จ (อาจต้องอัปเดต Firestore Rules ก่อน)</p>'; return; }
+  const sold = admProducts.filter(p => p.isSold).length;
+  const byStatus = {};
+  admOrders.forEach(o => byStatus[o.status] = (byStatus[o.status] || 0) + 1);
+  const revenue = admOrders.filter(o => o.status === 'done').reduce((s, o) => s + (o.total || 0), 0);
+  $('admBody').innerHTML = `
+    <div class="grid grid-cols-2 gap-2">
+      <div class="card p-3 rounded-2xl"><p class="text-slate-400">สินค้าทั้งหมด</p><p class="text-xl font-black">${admProducts.length}</p></div>
+      <div class="card p-3 rounded-2xl"><p class="text-slate-400">ขายแล้ว</p><p class="text-xl font-black">${sold}</p></div>
+      <div class="card p-3 rounded-2xl"><p class="text-slate-400">ออเดอร์ (ล่าสุด ${admOrders.length})</p><p class="text-xl font-black">${admOrders.length}</p></div>
+      <div class="card p-3 rounded-2xl"><p class="text-slate-400">ผู้ใช้ถูกแบน</p><p class="text-xl font-black">${admBansCache.length}</p></div>
+    </div>
+    <div class="card p-3 rounded-2xl mt-2"><p class="text-slate-400 mb-1">ยอดขายรวม (ออเดอร์ที่เสร็จสิ้นแล้ว)</p><p class="text-2xl font-black gt">${baht(revenue)}</p></div>
+    <div class="card p-3 rounded-2xl mt-2"><p class="text-slate-400 mb-1">ออเดอร์แยกตามสถานะ</p>${Object.entries(byStatus).map(([k, v]) => '<div class="flex justify-between"><span>' + esc(ST[k] || k) + '</span><b>' + v + '</b></div>').join('') || '<p class="text-slate-400">ไม่มีข้อมูล</p>'}</div>`;
 }
 
 // ---------- list ----------
@@ -1141,6 +1279,10 @@ document.addEventListener('click', async e => {
   if (g('#moreBtn')) { lim += 24; return startProducts(); }
   if (g('#adminBtn')) return openAdmin();
   if (g('[data-adm]')) return admAct(g('[data-adm]').dataset.adm, g('[data-adm]').dataset.rid, g('[data-adm]').dataset.pid, g('[data-adm]').dataset.sid);
+  if (g('[data-admtab]')) { admTab = g('[data-admtab]').dataset.admtab; return loadAdmTab(); }
+  if (g('[data-admhide]')) return admHideProduct(g('[data-admhide]').dataset.admhide);
+  if (g('[data-admdelprod]')) return admDeleteProduct(g('[data-admdelprod]').dataset.admdelprod);
+  if (g('[data-admcancel]')) return admForceCancel(g('[data-admcancel]').dataset.admcancel);
 });
 
 const priceLbl = () => $('priceLbl').textContent = +$('price').value >= 50000 ? 'ไม่จำกัด' : baht($('price').value);
