@@ -783,7 +783,18 @@ $('sellForm').onsubmit = async e => {
       gift: $('fGift').checked, pp: $('fPP').value.trim(), seller, contact: snap.data()?.contact || user.contact, desc: $('fDesc').value.trim(),
       sellerAvatar: user?.avatar || '', sellerBio: user?.bio || ''
     };
-    const urls = $('fUrl').value.split(/\s+/).filter(u => /^https?:\/\//.test(u));
+    const urls = $('fUrl').value.split(/\s+/).filter(u => /^https?:\/\//.test(u)).map(u => {
+      const m = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/);
+      return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1000' : u;
+    });
+    const loads = u => new Promise(res => {
+      const i = new Image(), t = setTimeout(() => res(false), 8000);
+      i.onload = () => { clearTimeout(t); res(true) };
+      i.onerror = () => { clearTimeout(t); res(false) };
+      i.src = u;
+    });
+    const bad = (await Promise.all(urls.map(loads))).indexOf(false);
+    if (bad >= 0) { toast('ลิงก์รูปที่ ' + (bad + 1) + ' เปิดเป็นรูปไม่ได้ ลองใช้ลิงก์ไฟล์รูปโดยตรง หรืออัปโหลดรูปแทน', 'error'); btn.disabled = false; return; }
     const all = [...newImgs, ...urls].slice(0, 4);
     const images = all.length ? all : null;
     if (images && images.join('').length > 900000) { toast('รูปรวมกันใหญ่เกินไป ลองลดจำนวนรูป', 'error'); btn.disabled = false; return; }
