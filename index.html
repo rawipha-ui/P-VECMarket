@@ -395,7 +395,7 @@ const drawCmts = () => {
   $('cmtForm').style.display = own && !replyTo ? 'none' : '';
   $('cmtInput').placeholder = replyTo ? 'ตอบกลับ ' + replyTo.name + '...' : 'พิมพ์ข้อความ...';
   // เจ้าของสินค้าไม่ต้องต่อรอง รายงาน แชต หรือซื้อของตัวเอง
-  ['[data-offer]', '[data-report]', '#chatShop', '#addCart'].forEach(s => document.querySelector(s).classList.toggle('hidden', own));
+  ['[data-offer]', '[data-report]', '#chatShop', '#addCart', '#mContact'].forEach(s => document.querySelector(s).classList.toggle('hidden', own));
 };
 const watchCmts = id => {
   cUnsub?.(); cmts = []; if (!FB) return;
