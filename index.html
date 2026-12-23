@@ -376,11 +376,26 @@ function renderOrderTabs() {
 }
 
 // ---------- comments ----------
+let replyTo = null;
 const drawCmts = () => {
+  const own = !!uid && active?.ownerId === uid;
+  if (!own || replyTo?.pid !== active?.id) replyTo = null;
   const l = [...(active?.comments || []).filter(x => typeof x === 'object'), ...cmts];
   $('mComments').innerHTML = l.length
-    ? l.map(o => '<div class="bg-slate-50 dark:bg-slate-950 p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs"><b class="text-fuchsia-500">' + esc(o.user) + '</b><p>' + esc(o.text) + '</p></div>').join('')
-    : '<p class="text-xs text-slate-400 italic">ยังไม่มีคอมเมนต์ เป็นคนแรกที่ถามผู้ขายเลย</p>';
+    ? l.map((o, i) => {
+      const seller = !!o.by && o.by === active?.ownerId;
+      return '<div class="bg-slate-50 dark:bg-slate-950 p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs"><b class="text-fuchsia-500">' + esc(o.user) + (seller ? ' · ผู้ขาย' : '') + '</b><p>' + esc(o.text) + '</p>'
+        + (own && !seller ? '<button type="button" data-reply="' + i + '" class="text-violet-500 font-bold">↩ ตอบกลับ</button>' : '') + '</div>';
+    }).join('')
+    : '<p class="text-xs text-slate-400 italic">' + (own ? 'ยังไม่มีคำถามจากลูกค้า' : 'ยังไม่มีคอมเมนต์ เป็นคนแรกที่ถามผู้ขายเลย') + '</p>';
+  $('mComments').querySelectorAll('[data-reply]').forEach(b => b.onclick = () => {
+    replyTo = { pid: active.id, name: l[b.dataset.reply].user };
+    drawCmts(); $('cmtInput').focus();
+  });
+  $('cmtForm').style.display = own && !replyTo ? 'none' : '';
+  $('cmtInput').placeholder = replyTo ? 'ตอบกลับ ' + replyTo.name + '...' : 'พิมพ์ข้อความ...';
+  // เจ้าของสินค้าไม่ต้องต่อรอง รายงาน แชต หรือซื้อของตัวเอง
+  ['[data-offer]', '[data-report]', '#chatShop', '#addCart'].forEach(s => document.querySelector(s).classList.toggle('hidden', own));
 };
 const watchCmts = id => {
   cUnsub?.(); cmts = []; if (!FB) return;
@@ -818,8 +833,8 @@ $('cmtForm').onsubmit = async e => {
   const t = $('cmtInput').value.trim(); if (!t || !active || !ready() || blocked()) return;
   if (!uid) return open('loginModal');
   try {
-    if (!(await limited('cmt', FB.doc(FB.collection(db, 'products', active.id, 'comments')), { user: user?.username || 'ผู้ใช้', by: uid, text: t, at: Date.now() }))) return;
-    $('cmtInput').value = ''; toast('ส่งคอมเมนต์แล้ว');
+    if (!(await limited('cmt', FB.doc(FB.collection(db, 'products', active.id, 'comments')), { user: user?.username || 'ผู้ใช้', by: uid, text: replyTo ? ('↪ @' + replyTo.name + ': ' + t).slice(0, 200) : t, at: Date.now() }))) return;
+    $('cmtInput').value = ''; replyTo = null; drawCmts(); toast('ส่งคอมเมนต์แล้ว');
   } catch (err) { console.error(err); toast('ส่งไม่สำเร็จ', 'error') }
 };
 
