@@ -116,7 +116,7 @@
     </div>
     <label class="flex items-center gap-2 text-xs font-bold text-rose-500"><input type="checkbox" id="fGift"> 🎁 เหมาะเป็นของขวัญ (ขึ้นป้าย และให้คนกรองหาได้ช่วงเทศกาล)</label>
     <div><label class="lbl">PromptPay (เบอร์/เลขบัตร) สำหรับรับเงิน</label><input id="fPP" maxlength="13" inputmode="numeric" class="inp"></div>
-    <div><label class="lbl">ชื่อผู้ขาย *</label><input id="fSeller" required maxlength="40" class="inp"></div>
+    <div><label class="lbl">ชื่อผู้ขาย (เปลี่ยนได้ที่โปรไฟล์)</label><input id="fSeller" readonly class="inp opacity-60 cursor-not-allowed"></div>
     <div><label class="lbl">ช่องทางติดต่อ *</label><input id="fContact" required maxlength="40" class="inp"></div>
     <div><label class="lbl">รูปภาพ (สูงสุด 4 รูป)</label>
       <input id="fFiles" type="file" accept="image/*" multiple class="text-xs w-full mb-2">
@@ -728,7 +728,7 @@ function openSell(p = null) {
   if (blocked()) return;
   editing = p; newImgs = [];
   $('sellForm').reset(); $('prev').innerHTML = '';
-  $('fSeller').value = p?.seller || user.username; $('fContact').value = p?.contact || user.contact;
+  $('fSeller').value = user.username; $('fContact').value = p?.contact || user.contact;
   if (p) {
     $('fTitle').value = p.title; $('fPrice').value = p.price; $('fCat').value = p.category; $('fDel').value = p.deliveryType || 'delivery';
     $('fPick').value = p.pickupLocation || ''; $('fDesc').value = p.desc || ''; $('fCond').value = p.cond || 'มือสอง';
@@ -768,11 +768,19 @@ $('sellForm').onsubmit = async e => {
   if (blocked()) return;
   const btn = $('sellSubmit'); btn.disabled = true;
   try {
+    // ใช้ชื่อจากฐานข้อมูลเท่านั้น ไม่อ่านจากช่องกรอก
+    const uref = doc(db, 'users', uid);
+    const snap = await FB.getDoc(uref);
+    let seller = snap.data()?.username;
+    if (!seller) { // บัญชีเก่าที่ยังไม่เคยบันทึกชื่อ
+      seller = user.username;
+      await setDoc(uref, { username: seller, contact: user.contact }, { merge: true });
+    }
     const data = {
       title: $('fTitle').value.trim(), price: Math.max(0, +$('fPrice').value || 0), category: $('fCat').value,
       deliveryType: $('fDel').value, pickupLocation: $('fPick').value.trim(),
       cond: $('fCond').value, qty: Math.max(1, +$('fQty').value || 1),
-      gift: $('fGift').checked, pp: $('fPP').value.trim(), seller: $('fSeller').value.trim(), contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
+      gift: $('fGift').checked, pp: $('fPP').value.trim(), seller, contact: $('fContact').value.trim(), desc: $('fDesc').value.trim(),
       sellerAvatar: user?.avatar || '', sellerBio: user?.bio || ''
     };
     const urls = $('fUrl').value.split(/\s+/).filter(u => /^https?:\/\//.test(u));
@@ -1366,14 +1374,17 @@ $('addCart').onclick = () => {
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
   const prof = { username: $('lName').value.trim(), contact: $('lContact').value.trim() };
-  if (!A) return toast('ระบบล็อกอินยังไม่พร้อม ลองรีเฟรชหน้าเว็บ', 'error');
+  if (!A || !FB) return toast('ระบบล็อกอินยังไม่พร้อม ลองรีเฟรชหน้าเว็บ', 'error');
   try {
     if (!auth.currentUser) await A.signInWithPopup(auth, new A.GoogleAuthProvider());
-    let old = {};
-    try { if (FB) { const s = await FB.getDoc(doc(db, 'users', auth.currentUser.uid)); if (s.exists()) old = s.data() } } catch {}
-    user = { ...old, ...prof }; save('um_user', user); renderUser(); close('loginModal'); toast('ยินดีต้อนรับคุณ ' + user.username);
+    const uref = doc(db, 'users', auth.currentUser.uid);
+    const s = await FB.getDoc(uref);
+    const old = s.exists() ? s.data() : {};
+    user = { ...old, ...prof, username: old.username || prof.username };
+    await setDoc(uref, { username: user.username, contact: user.contact }, { merge: true });
+    save('um_user', user); renderUser(); close('loginModal'); toast('ยินดีต้อนรับคุณ ' + user.username);
     try { Notification.requestPermission() } catch {}
-  } catch { toast('เข้าสู่ระบบไม่สำเร็จ', 'error') }
+  } catch (err) { console.error(err); toast('เข้าสู่ระบบไม่สำเร็จ', 'error') }
 };
 $('price').oninput = () => { priceLbl(); render() };
 $('sort').onchange = $('fltCond').onchange = $('fltStock').onchange = $('fltGift').onchange = render;
