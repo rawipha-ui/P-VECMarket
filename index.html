@@ -840,7 +840,23 @@ $('cmtForm').onsubmit = async e => {
 
 function share(k) {
   const u = location.href.split('#')[0] + '#p=' + (active?.id || '');
-  if (k === 'copy') return navigator.clipboard?.writeText(u).then(() => toast('คัดลอกลิงก์แล้ว', 'info'));
+  const copy = () => navigator.clipboard?.writeText(u).then(() => toast('คัดลอกลิงก์แล้ว', 'info')).catch(() => {});
+  if (k === 'copy') return copy();
+
+  const img = active && imgsOf(active)[0];
+  const m = img?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  if (m && navigator.canShare) {
+    const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+    const data = {
+      files: [new File([bytes], 'product.jpg', { type: m[1] })],
+      text: `${active.title} ราคา ${baht(active.price)}\nตลาดนัดออนไลน์ วกศ.ปทุมธานี\nดูสินค้า: ${u}`
+    };
+    if (navigator.canShare(data)) {
+      copy();
+      navigator.share(data).catch(e => { if (e.name !== 'AbortError') toast('แชร์ไม่สำเร็จ', 'error') });
+      return;
+    }
+  }
   const s = { facebook: 'https://www.facebook.com/sharer/sharer.php?u=', line: 'https://social-plugins.line.me/lineit/share?url=' }[k];
   window.open(s + encodeURIComponent(u), '_blank', 'noopener,width=600,height=400');
 }
